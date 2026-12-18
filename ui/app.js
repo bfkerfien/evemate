@@ -40,7 +40,8 @@ async function loadDashboard() {
     ["Sites completed",t.sites_completed,"Since financial period reset"],
     ["Site revenue",isk(t.site_revenue_isk),"27,000,000 ISK per site"],
     ["Character expenses",isk(t.character_expenses_isk),"Tracked character wallets"],
-    ["Pochven assets",isk(a.grand_total_isk),"Three characters + corporation"]
+    ["Pochven assets",isk(a.grand_total_isk),"Three characters + corporation"],
+    ["180-day timer",`${dashboard.timer_days_remaining} days`,"Independent of finance period reset"]
   ].map(([label,value,foot])=>`<div class="metric-card"><div class="metric-label">${esc(label)}</div><div class="metric-value">${esc(value)}</div><div class="metric-foot">${esc(foot)}</div></div>`).join("");
   $("period-details").innerHTML=[
     ["Period started",date(dashboard.period_start)],
