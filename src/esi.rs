@@ -238,7 +238,7 @@ impl EsiClient {
     pub fn map_assets(
         entries: &[EsiAsset],
         owner_id: u64,
-        _owner_kind: &str,
+        owner_kind: &str,
         updated_at: DateTime<Utc>,
     ) -> Vec<AssetRecord> {
         entries
@@ -246,9 +246,17 @@ impl EsiClient {
             .map(|asset| AssetRecord {
                 item_id: asset.item_id as i64,
                 owner_id,
+                owner_kind: owner_kind.to_string(),
                 type_id: asset.type_id,
+                type_name: format!("Type {}", asset.type_id),
                 quantity: asset.quantity,
                 location_id: asset.location_id as i64,
+                parent_item_id: if asset.location_type.as_deref() == Some("item") {
+                    Some(asset.location_id as i64)
+                } else {
+                    None
+                },
+                location_type: asset.location_type.clone().unwrap_or_default(),
                 location_flag: asset.location_flag.clone().unwrap_or_default(),
                 updated_at: Some(updated_at),
                 ..AssetRecord::default()
