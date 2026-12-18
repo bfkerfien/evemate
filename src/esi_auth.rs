@@ -4,12 +4,14 @@ use rand::{rngs::OsRng, RngCore};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::time::Duration;
+use std::{io, time::Duration};
+use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}};
 use thiserror::Error;
 use url::Url;
 
 const AUTHORIZE_URL: &str = "https://login.eveonline.com/v2/oauth/authorize";
 const TOKEN_URL: &str = "https://login.eveonline.com/v2/oauth/token";
+const VERIFY_URL: &str = "https://login.eveonline.com/oauth/verify";
 const KEYRING_SERVICE: &str = "com.evemate.esi";
 
 #[derive(Debug, Error)]
@@ -46,6 +48,75 @@ impl EsiTokenSet {
     pub fn is_expired_or_near_expiry(&self) -> bool {
         self.expires_at_unix <= Utc::now().timestamp() + 60
     }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EsiTokenIdentity {
+    #[serde(rename = "CharacterID")]
+    pub character_id: u64,
+    #[serde(rename = "CharacterName")]
+    pub character_name: String,
+    #[serde(rename = "Scopes")]
+    pub scopes: Vec<String>,
+}
+
+pub struct LocalOAuthCallbackListener {
+    listener: TcpListener,
+}
+
+impl LocalOAuthCallbackListener {
+    pub async fn bind(port: u16) -> Result<Self, EsiAuthError> {
+        let listener = TcpListener::bind(("127.0.0.1", port)).await
+            .map_err(|error| EsiAuthError::InvalidResponse(format!("could not bind local SSO callback: {error}")))?;
+        Ok(Self { listener })
+    }
+
+    pub async fn receive(self) -> Result<(String, String), EsiAuthError> {
+        let (mut stream, _) = self.listener.accept().await
+            .map_err(|error| EsiAuthError::InvalidResponse(format!("SSO callback accept failed: {error}")))?;
+        parse_callback_request(&mut stream).await
+    }
+}
+
+async fn parse_callback_request(stream: &mut TcpStream) -> Result<(String, String), EsiAuthError> {
+    let mut buffer = [0_u8; 8192];
+    let count = stream.read(&mut buffer).await?;
+    if count == 0 {
+        return Err(EsiAuthError::InvalidResponse("empty SSO callback request".into()));
+    }
+    let request = String::from_utf8_lossy(&buffer[..count]);
+    let request_line = request.lines().next().unwrap_or_default();
+    let path = request_line.split_whitespace().nth(1)
+        .ok_or_else(|| EsiAuthError::InvalidResponse("malformed SSO callback request".into()))?;
+    let callback_url = Url::parse(&format!("http://127.0.0.1{path}"))
+        .map_err(|error| EsiAuthError::InvalidResponse(error.to_string()))?;
+    let query: std::collections::HashMap<String, String> =
+        callback_url.query_pairs().into_owned().collect();
+
+    if let Some(error) = query.get("error") {
+        let message = query.get("error_description").cloned().unwrap_or_else(|| error.clone());
+        respond_to_callback(stream, 400, "EVE Mate could not complete EVE SSO. You may close this tab.").await?;
+        return Err(EsiAuthError::InvalidResponse(message));
+    }
+
+    let code = query.get("code").cloned()
+        .ok_or_else(|| EsiAuthError::InvalidResponse("SSO callback did not contain an authorization code".into()))?;
+    let state = query.get("state").cloned()
+        .ok_or_else(|| EsiAuthError::InvalidResponse("SSO callback did not contain state".into()))?;
+    respond_to_callback(stream, 200, "EVE SSO complete. You may close this tab and return to EVE Mate.").await?;
+    Ok((code, state))
+}
+
+async fn respond_to_callback(stream: &mut TcpStream, status: u16, message: &str) -> Result<(), EsiAuthError> {
+    let body = format!("<!doctype html><html><body style='font-family:sans-serif;background:#101a28;color:#eef;padding:3rem'><h2>{message}</h2></body></html>");
+    let reason = if status == 200 { "OK" } else { "Bad Request" };
+    let response = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(), body
+    );
+    stream.write_all(response.as_bytes()).await?;
+    stream.flush().await?;
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -145,6 +216,13 @@ impl EsiOAuthClient {
             .await?
             .error_for_status()?;
         self.parse_token_response(response).await
+    }
+
+    pub async fn verify_access_token(
+        &self,
+        access_token: &str,
+    ) -> Result<EsiTokenIdentity, EsiAuthError> {
+        Ok(self.http.get(VERIFY_URL).bearer_auth(access_token).send().await?.error_for_status()?.json().await?)
     }
 
     pub async fn refresh(
