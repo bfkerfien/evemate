@@ -375,21 +375,26 @@ fn record_worker_state(
     at: DateTime<Utc>,
     error: Option<String>,
 ) -> Result<(), crate::StorageError> {
-    let mut states: Vec<WorkerState> = storage.read("worker_state.json")?;
-    if let Some(state) = states.iter_mut().find(|state| state.worker_name == worker_name) {
-        if error.is_none() {
-            state.last_success_at = Some(at);
-        }
-        state.last_error = error;
-    } else {
-        states.push(WorkerState {
-            worker_name: worker_name.to_string(),
-            last_success_at: if error.is_none() { Some(at) } else { None },
-            last_cursor: None,
-            last_error: error,
-        });
-    }
-    storage.write("worker_state.json", &states)
+    storage.update(
+        "worker_state.json",
+        Vec::<WorkerState>::new(),
+        |states| {
+            if let Some(state) = states.iter_mut().find(|state| state.worker_name == worker_name) {
+                if error.is_none() {
+                    state.last_success_at = Some(at);
+                }
+                state.last_error = error;
+            } else {
+                states.push(WorkerState {
+                    worker_name: worker_name.to_string(),
+                    last_success_at: if error.is_none() { Some(at) } else { None },
+                    last_cursor: None,
+                    last_error: error,
+                });
+            }
+        },
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
