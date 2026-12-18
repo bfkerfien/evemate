@@ -277,6 +277,7 @@ impl EsiClient {
                 item_id: asset.item_id as i64,
                 owner_id,
                 owner_kind: owner_kind.to_string(),
+                owner_name: String::new(),
                 type_id: asset.type_id,
                 type_name: format!("Type {}", asset.type_id),
                 quantity: asset.quantity,
