@@ -3,7 +3,8 @@
 mod commands;
 
 use std::sync::Arc;
-use evemate::{AppSettings, AppStorage, CharacterRecord, CorporationRecord, EsiSyncService, EsiTokenVault};
+use evemate::{AppSettings, AppStorage, CharacterRecord, CorporationRecord, EsiSyncService, EsiTokenVault, FinanceService};
+use std::time::Duration;
 
 fn main() {
     tauri::Builder::default()
@@ -14,6 +15,18 @@ fn main() {
                     .map_err(|error| std::io::Error::other(error.to_string()))?,
             );
             app.manage(Arc::clone(&storage));
+
+            // Reconcile recently stopped ISK/hour sessions every 15 minutes,
+            // even before the user has connected ESI credentials.
+            let reconciliation_storage = Arc::clone(&storage);
+            tauri::async_runtime::spawn(async move {
+                let mut timer = tokio::time::interval(Duration::from_secs(15 * 60));
+                loop {
+                    timer.tick().await;
+                    let _ = FinanceService::new(&reconciliation_storage)
+                        .reconcile_due_sessions(chrono::Utc::now());
+                }
+            });
 
             // Start local ESI workers automatically only after all three finance
             // characters and the corporation have valid secure-store credentials.
