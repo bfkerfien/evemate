@@ -1,4 +1,5 @@
 use chrono::{DateTime, Datelike, TimeZone, Utc};
+use serde::Serialize;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -27,7 +28,7 @@ pub enum FinanceServiceError {
     InvalidSession(&'static str),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FinanceDashboard {
     pub period_start: DateTime<Utc>,
     pub telemetry_quantity: u64,
