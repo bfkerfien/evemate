@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::finance::{
     apply_session_totals, calculate_period_totals, calculate_session_totals, reconciliation_due,
-    calculate_pochven_asset_totals, schedule_next_reconciliation, stop_session,
-    PeriodTotals, PochvenAssetTotals, SessionTotals,
+    calculate_pochven_asset_totals, calculate_portfolio_totals, schedule_next_reconciliation,
+    stop_session, PeriodTotals, PochvenAssetTotals, PortfolioTotals, SessionTotals,
 };
 use crate::{
     AppSettings, AppStorage, CharacterRecord, IskHourSession, StorageError, WalletEntry,
@@ -34,6 +34,7 @@ pub struct FinanceDashboard {
     pub telemetry_quantity: u64,
     pub totals: PeriodTotals,
     pub assets: PochvenAssetTotals,
+    pub portfolio: PortfolioTotals,
     pub timer_days_remaining: i64,
 }
 
@@ -173,7 +174,7 @@ impl<'a> FinanceService<'a> {
             &entries,
             period_start,
         );
-        let assets: Vec<crate::AssetRecord> = self.storage.read("assets.json")?;
+        let asset_records: Vec<crate::AssetRecord> = self.storage.read("assets.json")?;
         let prices: Vec<crate::MarketPrice> = self.storage.read("market_prices.json")?;
         let characters: Vec<CharacterRecord> = self.storage.read("characters.json")?;
         let corporation: Option<crate::CorporationRecord> = self.storage.read("corporation.json")?;
@@ -182,11 +183,19 @@ impl<'a> FinanceService<'a> {
             .filter(|character| character.enabled)
             .map(|character| character.character_id)
             .collect();
+        let corporation_id = corporation.map(|record| record.corporation_id);
         let assets = calculate_pochven_asset_totals(
-            &assets,
+            &asset_records,
             &prices,
             &tracked_ids,
-            corporation.map(|record| record.corporation_id),
+            corporation_id,
+        );
+        let portfolio = calculate_portfolio_totals(
+            &asset_records,
+            &prices,
+            &entries,
+            &tracked_ids,
+            corporation_id,
         );
         let timer_reset = settings.timer_reset_at.unwrap_or(now);
         let elapsed_days = (now.date_naive() - timer_reset.date_naive()).num_days().max(0);
@@ -197,6 +206,7 @@ impl<'a> FinanceService<'a> {
             telemetry_quantity: telemetry_quantity_now,
             totals,
             assets,
+            portfolio,
             timer_days_remaining,
         })
     }
