@@ -20,6 +20,8 @@ pub enum EsiAuthError {
     Http(#[from] reqwest::Error),
     #[error("credential vault error: {0}")]
     Credential(#[from] keyring::Error),
+    #[error("local callback I/O error: {0}")]
+    Io(#[from] io::Error),
     #[error("token data could not be serialized: {0}")]
     Json(#[from] serde_json::Error),
     #[error("invalid OAuth response: {0}")]
