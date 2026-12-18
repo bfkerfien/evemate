@@ -68,6 +68,12 @@ pub struct EsiStationInfo {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct EsiStructureInfo {
+    pub name: String,
+    pub solar_system_id: u64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct EsiSystemInfo {
     pub name: String,
     pub region_id: u64,
@@ -206,6 +212,10 @@ impl EsiClient {
 
     pub async fn universe_station_info(&self, station_id: u64) -> Result<EsiStationInfo, EsiError> {
         self.get_one(&format!("/universe/stations/{station_id}/")).await
+    }
+
+    pub async fn universe_structure_info(&self, structure_id: u64) -> Result<EsiStructureInfo, EsiError> {
+        self.get_one(&format!("/universe/structures/{structure_id}/")).await
     }
 
     pub async fn universe_system_info(&self, system_id: u64) -> Result<EsiSystemInfo, EsiError> {
