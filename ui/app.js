@@ -64,7 +64,7 @@ function renderAssets(){
     ["Corporation assets",isk(a.corporation_assets_isk)],
     ["Combined Pochven assets",isk(a.grand_total_isk)]
   ].map(([k,v])=>`<div class="metric-card"><div class="metric-label">${esc(k)}</div><div class="metric-value">${esc(v)}</div></div>`).join("");
-  $("assets-table").innerHTML=a.lines.length?a.lines.map(x=>`<tr><td>${esc(x.owner_kind)} #${esc(x.owner_id)}</td><td>${esc(x.location_name)}</td><td>${esc(x.type_name)}</td><td class="number">${Number(x.quantity).toLocaleString()}</td><td class="number">${esc(isk(x.unit_price_isk))}</td><td class="number positive">${esc(isk(x.total_value_isk))}</td></tr>`).join(""):'<tr><td colspan="6" class="muted">No qualifying Pochven assets have been synchronized or valued yet.</td></tr>';
+  $("assets-table").innerHTML=a.lines.length?a.lines.map(x=>`<tr><td>${esc(x.owner_name||x.owner_kind)}</td><td>${esc(x.location_name)}</td><td>${esc(x.type_name)}</td><td class="number">${Number(x.quantity).toLocaleString()}</td><td class="number">${esc(isk(x.unit_price_isk))}</td><td class="number positive">${esc(isk(x.total_value_isk))}</td></tr>`).join(""):'<tr><td colspan="6" class="muted">No qualifying Pochven assets have been synchronized or valued yet.</td></tr>';
 }
 async function loadSessions(){
   sessions=await invoke("get_sessions");
