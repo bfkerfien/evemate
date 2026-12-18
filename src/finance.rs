@@ -554,9 +554,11 @@ mod tests {
         };
         stop_session(&mut session, stopped, 60).unwrap();
         assert!(!reconciliation_due(&session, stopped));
-        assert!(reconciliation_due(&session, stopped + Duration::minutes(15)));
-        schedule_next_reconciliation(&mut session, stopped + Duration::minutes(15));
-        assert_eq!(session.next_reconciliation_at, Some(stopped + Duration::minutes(30)));
+        for minute in [15, 30, 45, 60, 75] {
+            let check_time = stopped + Duration::minutes(minute);
+            assert!(reconciliation_due(&session, check_time));
+            schedule_next_reconciliation(&mut session, check_time);
+        }
         assert_eq!(session.next_reconciliation_at, Some(stopped + Duration::minutes(90)));
         assert!(reconciliation_due(&session, stopped + Duration::minutes(90)));
         schedule_next_reconciliation(&mut session, stopped + Duration::minutes(90));
