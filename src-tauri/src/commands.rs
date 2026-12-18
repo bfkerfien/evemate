@@ -195,12 +195,17 @@ pub async fn connect_character(
         return Err("EVE Mate tracks exactly three Potchven finance characters. Remove a character before adding another.".into());
     }
 
-    let scopes = [
+    let requested_scopes = [
         "esi-wallet.read_character_wallet.v1",
         "esi-assets.read_assets.v1",
         "esi-universe.read_structures.v1",
     ];
-    let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes).await?;
+    let required_scopes = [
+        "esi-wallet.read_character_wallet.v1",
+        "esi-assets.read_assets.v1",
+    ];
+    let (tokens, identity) =
+        authenticate_with_eve_sso(&app, client_id, &requested_scopes, &required_scopes).await?;
     if identity.character_id != character_id {
         return Err(format!(
             "You authenticated as {}, but the requested character ID is {}. No token was saved.",
@@ -234,12 +239,17 @@ pub async fn connect_corporation(
     let corporation: Option<CorporationRecord> = storage.read("corporation.json").map_err(err)?;
     let corporation = corporation.ok_or("Save the corporation ID before connecting its ESI token.")?;
 
-    let scopes = [
+    let requested_scopes = [
         "esi-wallet.read_corporation_wallets.v1",
         "esi-assets.read_corporation_assets.v1",
         "esi-universe.read_structures.v1",
     ];
-    let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes).await?;
+    let required_scopes = [
+        "esi-wallet.read_corporation_wallets.v1",
+        "esi-assets.read_corporation_assets.v1",
+    ];
+    let (tokens, identity) =
+        authenticate_with_eve_sso(&app, client_id, &requested_scopes, &required_scopes).await?;
     if identity.character_id != director_character_id {
         return Err(format!(
             "You authenticated as {}, not the director character ID entered. No corporation token was saved.",
@@ -264,10 +274,11 @@ pub async fn connect_corporation(
 async fn authenticate_with_eve_sso(
     app: &AppHandle,
     client_id: &str,
-    scopes: &[&str],
+    requested_scopes: &[&str],
+    required_scopes: &[&str],
 ) -> Result<(EsiTokenSet, EsiTokenIdentity), String> {
     const REDIRECT_URI: &str = "http://127.0.0.1:49152/callback";
-    let request = EsiOAuthClient::begin_authorization(client_id, REDIRECT_URI, scopes).map_err(err)?;
+    let request = EsiOAuthClient::begin_authorization(client_id, REDIRECT_URI, requested_scopes).map_err(err)?;
     // Bind before opening the browser so the SSO redirect cannot race the listener.
     let listener = LocalOAuthCallbackListener::bind(49_152).await.map_err(err)?;
     app.opener()
@@ -285,7 +296,7 @@ async fn authenticate_with_eve_sso(
         .await
         .map_err(err)?;
     let identity = oauth.verify_access_token(&tokens.access_token, client_id).await.map_err(err)?;
-    for required in scopes {
+    for required in required_scopes {
         if !identity.scopes.iter().any(|scope| scope == required) {
             return Err(format!("EVE SSO did not grant required scope: {required}"));
         }
