@@ -48,11 +48,11 @@ The storage layer writes a temporary file, flushes it, then atomically replaces 
 
 1. Register an EVE SSO application.
 2. Add this exact redirect URI: `http://127.0.0.1:49152/callback`.
-3. Add the EVE SSO client ID in EVE Mate Settings.
-4. Connect each of the three finance characters with the character wallet and asset scopes.
-5. Save the corporation ID, then connect using a director character with corporation wallet and asset scopes.
+3. Register it as a native/desktop PKCE application and add the EVE SSO client ID in EVE Mate Settings.
+4. Connect each of the three finance characters with the character wallet, asset, and structure-read scopes.
+5. Save the corporation ID, then connect using a director character with corporation wallet, corporation asset, and structure-read scopes.
 
-Tokens are kept in the platform credential vault, not in the JSON data directory.
+Tokens are kept in the platform credential vault, not in the JSON data directory. JWT signatures are checked against the JWKS URL published by EVE SSO metadata; the deprecated v1 verify endpoint is not used.
 
 ## Build
 
