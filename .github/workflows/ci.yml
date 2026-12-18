@@ -29,6 +29,9 @@ jobs:
         run: cargo test --all-targets
       - name: Run Clippy
         run: cargo clippy --all-targets -- -D warnings
+      - name: Format desktop application
+        if: runner.os == 'Windows'
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
       - name: Check Windows desktop application
         if: runner.os == 'Windows'
         run: cargo check --manifest-path src-tauri/Cargo.toml
