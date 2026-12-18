@@ -126,11 +126,13 @@ impl AppStorage {
     ) -> Result<(), StorageError> {
         if path.exists() {
             let backup_name = format!(
-                "{}.{}.bak",
+                "{}.{}.{}.bak",
                 file_name,
-                chrono::Utc::now().format("%Y%m%dT%H%M%S%.fZ")
+                chrono::Utc::now().format("%Y%m%dT%H%M%S%.fZ"),
+                Uuid::new_v4()
             );
             fs::copy(path, self.backups_dir().join(backup_name))?;
+            self.prune_backups(file_name)?;
         }
 
         let bytes = serde_json::to_vec_pretty(value)?;
@@ -146,6 +148,26 @@ impl AppStorage {
         drop(temp_file);
 
         replace_file(&temp_path, path)?;
+        Ok(())
+    }
+
+
+    fn prune_backups(&self, file_name: &str) -> Result<(), StorageError> {
+        let prefix = format!("{file_name}.");
+        let mut backups: Vec<PathBuf> = fs::read_dir(self.backups_dir())?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".bak"))
+            })
+            .collect();
+        backups.sort();
+        let excess = backups.len().saturating_sub(20);
+        for old_backup in backups.into_iter().take(excess) {
+            fs::remove_file(old_backup)?;
+        }
         Ok(())
     }
 
