@@ -15,6 +15,11 @@ function isk(value) {
 function date(value) {
   return value ? new Date(value).toLocaleString() : "—";
 }
+function duration(seconds) {
+  const value=Math.max(0,Number(seconds||0));
+  const hours=Math.floor(value/3600), minutes=Math.floor((value%3600)/60);
+  return hours+"h "+minutes+"m";
+}
 function notice(message, isError=false) {
   const node=$("notice"); node.textContent=message; node.classList.remove("hidden","error");
   if(isError) node.classList.add("error");
@@ -75,7 +80,7 @@ async function loadSessions(){
   $("session-state").textContent=active?"Session running":"No active session";
   $("start-session").disabled=!!active;
   $("stop-session").disabled=!active;
-  $("sessions-table").innerHTML=sessions.length?sessions.map(s=>`<tr><td>${esc(date(s.started_at))}</td><td>${esc(date(s.stopped_at))}</td><td>${esc(s.ship_name)}</td><td class="number">${esc(isk(s.payout_isk))}</td><td class="number">${Number(s.telemetry_units||0).toLocaleString()}</td><td class="number">${esc(isk(s.expenses_isk))}</td><td class="number positive">${esc(isk(s.isk_per_hour))}</td></tr>`).join(""):'<tr><td colspan="7" class="muted">No sessions recorded.</td></tr>';
+  $("sessions-table").innerHTML=sessions.length?sessions.map(s=>`<tr><td>${esc(date(s.started_at))}</td><td>${esc(date(s.stopped_at))}</td><td>${esc(s.ship_name)}</td><td class="number">${esc(duration(s.duration_seconds))}</td><td class="number">${Number(s.corp_ticks_count||0)} · ${esc(isk(s.payout_isk))}</td><td class="number">${Number(s.telemetry_units||0).toLocaleString()} · ${esc(isk(s.telemetry_value_isk))}</td><td class="number negative">${esc(isk(s.expenses_isk))}</td><td class="number">${esc(isk(s.net_isk))}</td><td class="number positive">${esc(isk(s.isk_per_hour))}</td></tr>`).join(""):'<tr><td colspan="9" class="muted">No sessions recorded.</td></tr>';
   const max=Math.max(1,...performance.map(p=>Math.abs(Number(p.average_isk_per_hour||0))));
   $("ship-performance").innerHTML=performance.length?performance.map(p=>{
     const width=Math.max(0,Math.abs(Number(p.average_isk_per_hour||0))/max*100);
