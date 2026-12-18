@@ -14,3 +14,4 @@ evemate = { path = ".." }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+tokio = { version = "1", features = ["time"] }
