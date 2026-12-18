@@ -307,7 +307,7 @@ impl EsiOAuthClient {
         let key = DecodingKey::from_jwk(jwk)?;
         let mut validation = Validation::new(Algorithm::RS256);
         validation.set_audience(&[expected_client_id, "EVE Online"]);
-        validation.set_issuer(&["login.eveonline.com"]);
+        validation.set_issuer(&["login.eveonline.com", "https://login.eveonline.com/"]);
         let token = decode::<JwtClaims>(access_token, &key, &validation)?;
         identity_from_claims(token.claims, expected_client_id)
     }
