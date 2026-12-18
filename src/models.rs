@@ -1,0 +1,122 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    pub schema_version: u32,
+    pub tracked_character_ids: Vec<u64>,
+    pub corporation_id: Option<u64>,
+    pub telemetry_type_id: u32,
+    pub telemetry_unit_value_isk: i64,
+    pub telemetry_units_per_site: u32,
+    pub payout_per_character_isk: i64,
+    pub market_refresh_seconds: u64,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            tracked_character_ids: Vec::new(),
+            corporation_id: None,
+            telemetry_type_id: 89_219,
+            telemetry_unit_value_isk: 300_000,
+            telemetry_units_per_site: 60,
+            payout_per_character_isk: 9_000_000,
+            market_refresh_seconds: 300,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct CharacterRecord {
+    pub character_id: u64,
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct CorporationRecord {
+    pub corporation_id: u64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WalletEntry {
+    pub id: String,
+    pub owner_id: u64,
+    pub date: Option<DateTime<Utc>>,
+    pub amount_isk: i64,
+    pub balance_isk: i64,
+    pub reference_type: String,
+    pub description: String,
+    pub source_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct SiteEvent {
+    pub id: String,
+    pub occurred_at: Option<DateTime<Utc>>,
+    pub site_count: u32,
+    pub telemetry_units: u32,
+    pub revenue_isk: i64,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AssetRecord {
+    pub item_id: i64,
+    pub owner_id: u64,
+    pub type_id: u32,
+    pub type_name: String,
+    pub quantity: i64,
+    pub location_id: i64,
+    pub location_name: String,
+    pub location_flag: String,
+    pub volume_m3: f64,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct MarketPrice {
+    pub type_id: u32,
+    pub type_name: String,
+    pub buy_price_isk: Option<f64>,
+    pub sell_price_isk: Option<f64>,
+    pub region_id: Option<u64>,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct IskHourSession {
+    pub id: String,
+    pub character_ids: Vec<u64>,
+    pub ship_type_id: Option<u32>,
+    pub ship_name: String,
+    pub started_at: Option<DateTime<Utc>>,
+    pub stopped_at: Option<DateTime<Utc>>,
+    pub telemetry_units: u32,
+    pub payout_isk: i64,
+    pub expenses_isk: i64,
+    pub net_isk: i64,
+    pub isk_per_hour: f64,
+    pub reconciled_at: Option<DateTime<Utc>>,
+    pub reconciliation_complete: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WorkerState {
+    pub worker_name: String,
+    pub last_success_at: Option<DateTime<Utc>>,
+    pub last_cursor: Option<String>,
+    pub last_error: Option<String>,
+}
