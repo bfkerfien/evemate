@@ -25,7 +25,7 @@ This is an active development build. The desktop workflow, ESI scopes, Windows b
 - One successful site is 27,000,000 ISK revenue.
 - ISK/hour counts 9,000,000 ISK per matching Division 1 corporate reward payout.
 - Character operational outflows are deducted; corporation tax is excluded.
-- Pochven asset valuation includes the three tracked characters and corporation inventory in region 10000070, excludes corporation CorpSAG3 contents, uses Jita region 10000002 buy prices, and values telemetry at 300,000 ISK per unit.
+- Pochven asset valuation includes the three tracked characters and corporation inventory in region 10000070, excludes corporation CorpSAG3 contents, uses Jita IV-4 station (region 10000002) buy orders, and values telemetry at 300,000 ISK per unit.
 
 ## Local data
 
@@ -60,10 +60,11 @@ Install the stable Rust toolchain and the Tauri v2 Windows prerequisites, then:
 
 ```powershell
 cargo test --all-targets
+.\scripts\generate-icon.ps1
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-To run or package the desktop application, install the Tauri CLI v2 and use the Tauri dev/build commands from the `src-tauri` project.
+To run or package the desktop application, generate the Windows icon first, install the Tauri CLI v2, then use the Tauri dev/build commands from the `src-tauri` project.
 
 ## Security
 
