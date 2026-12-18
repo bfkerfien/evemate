@@ -78,12 +78,13 @@ impl EsiSyncService {
             merge_wallet_entries(&mut wallet_entries, mapped);
 
             let remote_assets = esi.character_assets(character.character_id).await?;
-            let mapped_assets = EsiClient::map_assets(
+            let mut mapped_assets = EsiClient::map_assets(
                 &remote_assets,
                 character.character_id,
                 "character",
                 Utc::now(),
             );
+            self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
             summary.character_assets += mapped_assets.len();
             replace_owner_assets(
                 &mut assets,
@@ -123,12 +124,13 @@ impl EsiSyncService {
                 merge_wallet_entries(&mut wallet_entries, mapped);
 
                 let remote_assets = esi.corporation_assets(corporation.corporation_id).await?;
-                let mapped_assets = EsiClient::map_assets(
+                let mut mapped_assets = EsiClient::map_assets(
                     &remote_assets,
                     corporation.corporation_id,
                     "corporation",
                     Utc::now(),
                 );
+                self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
                 summary.corporation_assets = mapped_assets.len();
                 replace_owner_assets(
                     &mut assets,
@@ -201,6 +203,38 @@ impl EsiSyncService {
         Ok(refreshed)
     }
 
+
+    async fn hydrate_asset_roots(
+        &self,
+        esi: &EsiClient,
+        assets: &mut [AssetRecord],
+    ) -> Result<(), SyncError> {
+        let mut station_ids = std::collections::BTreeSet::new();
+        for index in 0..assets.len() {
+            if let Some(root_id) = resolve_root_station_id(index, assets) {
+                station_ids.insert(root_id);
+            }
+        }
+
+        let mut resolved: HashMap<i64, (String, u64)> = HashMap::new();
+        for station_id in station_ids {
+            let station = esi.universe_station_info(station_id as u64).await?;
+            let system = esi.universe_system_info(station.system_id).await?;
+            resolved.insert(station_id, (station.name, system.region_id));
+        }
+
+        for index in 0..assets.len() {
+            if let Some(root_id) = resolve_root_station_id(index, assets) {
+                if let Some((name, region_id)) = resolved.get(&root_id) {
+                    assets[index].root_location_id = Some(root_id);
+                    assets[index].root_location_name = name.clone();
+                    assets[index].root_region_id = Some(*region_id);
+                }
+            }
+        }
+        Ok(())
+    }
+
     async fn usable_token(
         &self,
         owner_kind: &str,
@@ -258,6 +292,34 @@ impl EsiSyncService {
 
         let _ = tokio::join!(finance_worker, market_worker);
     }
+}
+
+
+fn resolve_root_station_id(index: usize, assets: &[AssetRecord]) -> Option<i64> {
+    let asset = assets.get(index)?;
+    let owner_id = asset.owner_id;
+    let owner_kind = asset.owner_kind.as_str();
+    let mut current = asset;
+    let mut visited = std::collections::HashSet::new();
+
+    for _ in 0..100 {
+        if !visited.insert(current.item_id) {
+            return None;
+        }
+        if current.location_type.eq_ignore_ascii_case("station") {
+            return Some(current.location_id);
+        }
+        if !current.location_type.eq_ignore_ascii_case("item") {
+            return None;
+        }
+        let parent_id = current.parent_item_id?;
+        current = assets.iter().find(|candidate| {
+            candidate.owner_id == owner_id
+                && candidate.owner_kind == owner_kind
+                && candidate.item_id == parent_id
+        })?;
+    }
+    None
 }
 
 fn newest_source_id(
