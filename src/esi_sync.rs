@@ -6,7 +6,7 @@ use tokio::time::{interval, MissedTickBehavior};
 use crate::{
     AssetRecord, AppSettings, AppStorage, CorporationRecord, EsiAuthError, EsiClient, EsiError,
     EsiOAuthClient, EsiTokenSet, EsiTokenVault, MarketPrice, WorkerState,
-    EsiWalletJournalEntry, WalletEntry,
+    WalletEntry,
 };
 
 #[derive(Debug, Error)]
