@@ -452,7 +452,7 @@ fn merge_wallet_entries(existing: &mut Vec<WalletEntry>, incoming: Vec<WalletEnt
         }
     }
 
-    existing.sort_by(|left, right| left.date.cmp(&right.date));
+    existing.sort_by_key(|entry| entry.date);
 }
 
 fn replace_owner_assets(
