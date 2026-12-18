@@ -1,12 +1,14 @@
 use chrono::Utc;
 use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
-    CorporationRecord, EsiSyncService, FinanceDashboard, FinanceService, IskHourSession,
-    SessionTotals, WalletEntry, WorkerState,
+    CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
+    EsiTokenSet, EsiTokenVault, FinanceDashboard, FinanceService, IskHourSession,
+    LocalOAuthCallbackListener, SessionTotals, WalletEntry, WorkerState,
 };
 use serde::Serialize;
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 
 #[derive(Debug, Serialize)]
 pub struct StopSessionResult {
@@ -160,6 +162,116 @@ pub fn reset_180_day_timer(storage: State<'_, Arc<AppStorage>>) -> Result<(), St
     let mut settings: AppSettings = storage.read("settings.json").map_err(err)?;
     settings.timer_reset_at = Some(Utc::now());
     storage.write("settings.json", &settings).map_err(err)
+}
+
+
+#[tauri::command]
+pub async fn connect_character(
+    app: AppHandle,
+    character_id: u64,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<String, String> {
+    if character_id == 0 {
+        return Err("Enter a valid character ID first.".into());
+    }
+    let settings: AppSettings = storage.read("settings.json").map_err(err)?;
+    let client_id = settings.esi_client_id.as_deref().ok_or("Set the EVE SSO Client ID in Settings first.")?;
+    let mut characters: Vec<CharacterRecord> = storage.read("characters.json").map_err(err)?;
+    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 3 {
+        return Err("EVE Mate tracks exactly three Potchven finance characters. Remove a character before adding another.".into());
+    }
+
+    let scopes = [
+        "esi-wallet.read_character_wallet.v1",
+        "esi-assets.read_assets.v1",
+    ];
+    let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes).await?;
+    if identity.character_id != character_id {
+        return Err(format!(
+            "You authenticated as {}, but the requested character ID is {}. No token was saved.",
+            identity.character_name, character_id
+        ));
+    }
+    EsiTokenVault::store("character", character_id, &tokens).map_err(err)?;
+
+    if let Some(existing) = characters.iter_mut().find(|character| character.character_id == character_id) {
+        existing.name = identity.character_name.clone();
+        existing.enabled = true;
+    } else {
+        characters.push(CharacterRecord {
+            character_id,
+            name: identity.character_name.clone(),
+            enabled: true,
+        });
+    }
+    storage.write("characters.json", &characters).map_err(err)?;
+    Ok(format!("Connected {}. Its ESI token is stored in Windows Credential Manager.", identity.character_name))
+}
+
+#[tauri::command]
+pub async fn connect_corporation(
+    app: AppHandle,
+    director_character_id: u64,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<String, String> {
+    let settings: AppSettings = storage.read("settings.json").map_err(err)?;
+    let client_id = settings.esi_client_id.as_deref().ok_or("Set the EVE SSO Client ID in Settings first.")?;
+    let corporation: Option<CorporationRecord> = storage.read("corporation.json").map_err(err)?;
+    let corporation = corporation.ok_or("Save the corporation ID before connecting its ESI token.")?;
+
+    let scopes = [
+        "esi-wallet.read_corporation_wallets.v1",
+        "esi-assets.read_corporation_assets.v1",
+    ];
+    let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes).await?;
+    if identity.character_id != director_character_id {
+        return Err(format!(
+            "You authenticated as {}, not the director character ID entered. No corporation token was saved.",
+            identity.character_name
+        ));
+    }
+    let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent).map_err(err)?;
+    let character_info = esi.character_info(director_character_id).await.map_err(err)?;
+    if character_info.corporation_id != corporation.corporation_id {
+        return Err(format!(
+            "{} belongs to corporation {}, but the configured corporation ID is {}. No token was saved.",
+            identity.character_name, character_info.corporation_id, corporation.corporation_id
+        ));
+    }
+    EsiTokenVault::store("corporation", corporation.corporation_id, &tokens).map_err(err)?;
+    Ok(format!(
+        "Connected corporation {} using director character {}. Token stored in Windows Credential Manager.",
+        corporation.name, identity.character_name
+    ))
+}
+
+async fn authenticate_with_eve_sso(
+    app: &AppHandle,
+    client_id: &str,
+    scopes: &[&str],
+) -> Result<(EsiTokenSet, EsiTokenIdentity), String> {
+    const REDIRECT_URI: &str = "http://127.0.0.1:49152/callback";
+    let request = EsiOAuthClient::begin_authorization(client_id, REDIRECT_URI, scopes).map_err(err)?;
+    // Bind before opening the browser so the SSO redirect cannot race the listener.
+    let listener = LocalOAuthCallbackListener::bind(49_152).await.map_err(err)?;
+    app.opener()
+        .open_url(request.authorization_url.as_str(), None::<&str>)
+        .map_err(err)?;
+    let (code, returned_state) = listener.receive().await.map_err(err)?;
+    EsiOAuthClient::verify_state(&request, &returned_state).map_err(err)?;
+
+    let oauth = EsiOAuthClient::new().map_err(err)?;
+    let tokens = oauth
+        .exchange_authorization_code(client_id, REDIRECT_URI, &code, &request.code_verifier)
+        .await
+        .map_err(err)?;
+    let identity = oauth.verify_access_token(&tokens.access_token).await.map_err(err)?;
+    for required in scopes {
+        if !identity.scopes.iter().any(|scope| scope == required) {
+            return Err(format!("EVE SSO did not grant required scope: {required}"));
+        }
+    }
+    Ok((tokens, identity))
 }
 
 fn err(error: impl std::fmt::Display) -> String {
