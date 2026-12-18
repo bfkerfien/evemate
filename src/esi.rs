@@ -49,6 +49,12 @@ pub struct EsiAsset {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct EsiTypeInfo {
+    pub name: String,
+    pub volume: Option<f64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct EsiCharacterInfo {
     pub name: String,
     pub corporation_id: u64,
@@ -187,6 +193,10 @@ impl EsiClient {
     ) -> Result<Vec<EsiAsset>, EsiError> {
         self.get_pages(&format!("/corporations/{corporation_id}/assets/"), &[])
             .await
+    }
+
+    pub async fn universe_type_info(&self, type_id: u32) -> Result<EsiTypeInfo, EsiError> {
+        self.get_one(&format!("/universe/types/{type_id}/")).await
     }
 
     pub async fn character_info(&self, character_id: u64) -> Result<EsiCharacterInfo, EsiError> {
