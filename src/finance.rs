@@ -487,6 +487,11 @@ mod tests {
                 type_name: "Tritanium".into(), quantity: 999, root_region_id: Some(10000002),
                 ..AssetRecord::default()
             },
+            AssetRecord {
+                item_id: 7, owner_id: 10, owner_kind: "character".into(), type_id: 999,
+                type_name: "Unpriced item".into(), quantity: 1, root_region_id: Some(10000070),
+                ..AssetRecord::default()
+            },
         ];
         let prices = vec![MarketPrice {
             type_id: 34,
@@ -499,7 +504,8 @@ mod tests {
         assert_eq!(totals.character_assets_isk, 500);
         assert_eq!(totals.corporation_assets_isk, 250);
         assert_eq!(totals.grand_total_isk, 750);
-        assert_eq!(totals.lines.len(), 2);
+        assert_eq!(totals.lines.len(), 3);
+        assert!(totals.lines.iter().any(|line| !line.price_available));
     }
 
     #[test]
