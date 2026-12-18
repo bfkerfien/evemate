@@ -1,0 +1,192 @@
+use fs2::FileExt;
+use serde::{de::DeserializeOwned, Serialize};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+use thiserror::Error;
+use uuid::Uuid;
+
+use crate::models::{
+    AppSettings, AssetRecord, CharacterRecord, CorporationRecord, IskHourSession, MarketPrice,
+    SiteEvent, WalletEntry, WorkerState,
+};
+
+#[derive(Debug, Error)]
+pub enum StorageError {
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("application data directory could not be resolved")]
+    DataDirectoryUnavailable,
+    #[error("invalid data filename")]
+    InvalidFileName,
+}
+
+pub struct AppStorage {
+    root: PathBuf,
+}
+
+impl AppStorage {
+    pub fn open_default() -> Result<Self, StorageError> {
+        let dirs = directories::ProjectDirs::from("com", "EveMate", "EVE Mate")
+            .ok_or(StorageError::DataDirectoryUnavailable)?;
+        Self::open(dirs.data_local_dir())
+    }
+
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, StorageError> {
+        let root = root.as_ref().to_path_buf();
+        fs::create_dir_all(root.join("data"))?;
+        fs::create_dir_all(root.join("backups"))?;
+        let store = Self { root };
+
+        store.initialize_file("settings.json", &AppSettings::default())?;
+        store.initialize_file("characters.json", &Vec::<CharacterRecord>::new())?;
+        store.initialize_file("corporation.json", &Option::<CorporationRecord>::None)?;
+        store.initialize_file("wallet_entries.json", &Vec::<WalletEntry>::new())?;
+        store.initialize_file("site_events.json", &Vec::<SiteEvent>::new())?;
+        store.initialize_file("assets.json", &Vec::<AssetRecord>::new())?;
+        store.initialize_file("market_prices.json", &Vec::<MarketPrice>::new())?;
+        store.initialize_file("isk_hour_sessions.json", &Vec::<IskHourSession>::new())?;
+        store.initialize_file("worker_state.json", &Vec::<WorkerState>::new())?;
+
+        Ok(store)
+    }
+
+    pub fn data_dir(&self) -> PathBuf {
+        self.root.join("data")
+    }
+
+    pub fn backups_dir(&self) -> PathBuf {
+        self.root.join("backups")
+    }
+
+    pub fn read<T: DeserializeOwned>(&self, file_name: &str) -> Result<T, StorageError> {
+        let path = self.safe_data_path(file_name)?;
+        let lock = self.lock_file(file_name)?;
+        lock.lock_shared()?;
+
+        let mut file = File::open(path)?;
+        let mut contents = String::new();
+        file.read_to_string(&mut contents)?;
+        let value = serde_json::from_str(&contents)?;
+
+        FileExt::unlock(&lock)?;
+        Ok(value)
+    }
+
+    pub fn write<T: Serialize>(&self, file_name: &str, value: &T) -> Result<(), StorageError> {
+        let path = self.safe_data_path(file_name)?;
+        let lock = self.lock_file(file_name)?;
+        lock.lock_exclusive()?;
+
+        if path.exists() {
+            let backup_name = format!(
+                "{}.{}.bak",
+                file_name,
+                chrono::Utc::now().format("%Y%m%dT%H%M%S%.fZ")
+            );
+            fs::copy(&path, self.backups_dir().join(backup_name))?;
+        }
+
+        let bytes = serde_json::to_vec_pretty(value)?;
+        let temp_path = self.data_dir().join(format!(".{}.{}.tmp", file_name, Uuid::new_v4()));
+        let mut temp_file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)?;
+        temp_file.write_all(&bytes)?;
+        temp_file.sync_all()?;
+        drop(temp_file);
+
+        replace_file(&temp_path, &path)?;
+        FileExt::unlock(&lock)?;
+        Ok(())
+    }
+
+    fn initialize_file<T: Serialize>(&self, file_name: &str, default_value: &T) -> Result<(), StorageError> {
+        let path = self.safe_data_path(file_name)?;
+        if !path.exists() {
+            self.write(file_name, default_value)?;
+        }
+        Ok(())
+    }
+
+    fn safe_data_path(&self, file_name: &str) -> Result<PathBuf, StorageError> {
+        let path = Path::new(file_name);
+        if path.components().count() != 1 || path.file_name().and_then(|s| s.to_str()) != Some(file_name) {
+            return Err(StorageError::InvalidFileName);
+        }
+        Ok(self.data_dir().join(path))
+    }
+
+    fn lock_file(&self, file_name: &str) -> Result<File, StorageError> {
+        let lock_path = self.data_dir().join(format!("{}.lock", file_name));
+        Ok(OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock_path)?)
+    }
+}
+
+#[cfg(not(windows))]
+fn replace_file(source: &Path, destination: &Path) -> Result<(), StorageError> {
+    fs::rename(source, destination)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn replace_file(source: &Path, destination: &Path) -> Result<(), StorageError> {
+    use std::{os::windows::ffi::OsStrExt, ptr};
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+
+    let source_w: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
+    let destination_w: Vec<u16> = destination.as_os_str().encode_wide().chain(Some(0)).collect();
+    let ok = unsafe {
+        MoveFileExW(
+            source_w.as_ptr(),
+            destination_w.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    let _ = ptr::null::<u16>();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn initializes_json_store_and_round_trips_settings() {
+        let dir = tempdir().unwrap();
+        let store = AppStorage::open(dir.path()).unwrap();
+
+        let mut settings: AppSettings = store.read("settings.json").unwrap();
+        assert_eq!(settings.telemetry_type_id, 89_219);
+        assert_eq!(settings.telemetry_units_per_site, 60);
+        settings.market_refresh_seconds = 300;
+        store.write("settings.json", &settings).unwrap();
+
+        let reloaded: AppSettings = store.read("settings.json").unwrap();
+        assert_eq!(reloaded.market_refresh_seconds, 300);
+        assert!(store.data_dir().join("wallet_entries.json").exists());
+    }
+
+    #[test]
+    fn rejects_path_traversal() {
+        let dir = tempdir().unwrap();
+        let store = AppStorage::open(dir.path()).unwrap();
+        assert!(matches!(store.read::<AppSettings>("../settings.json"), Err(StorageError::InvalidFileName)));
+    }
+}
