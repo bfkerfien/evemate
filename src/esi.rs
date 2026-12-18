@@ -9,6 +9,7 @@ use crate::models::{AssetRecord, WalletEntry};
 
 const ESI_BASE_URL: &str = "https://esi.evetech.net/latest";
 const JITA_REGION_ID: u64 = 10_000_002;
+const JITA_STATION_ID: u64 = 60_003_760;
 const MAX_PAGES: u32 = 1_000;
 
 #[derive(Debug, Error)]
@@ -226,7 +227,7 @@ impl EsiClient {
             ..MarketQuote::default()
         };
         for order in &orders {
-            if order.volume_remain == 0 {
+            if order.location_id != JITA_STATION_ID || order.volume_remain == 0 {
                 continue;
             }
             quote.observed_orders += 1;
