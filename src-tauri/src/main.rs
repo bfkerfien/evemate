@@ -2,9 +2,8 @@
 
 mod commands;
 
-use std::sync::Arc;
-use evemate::{AppSettings, AppStorage, CharacterRecord, CorporationRecord, EsiSyncService, EsiTokenVault, FinanceService};
-use std::time::Duration;
+use evemate::{AppStorage, EsiSyncService, FinanceService};
+use std::{sync::Arc, time::Duration};
 
 fn main() {
     tauri::Builder::default()
@@ -16,8 +15,7 @@ fn main() {
             );
             app.manage(Arc::clone(&storage));
 
-            // Reconcile recently stopped ISK/hour sessions every 15 minutes,
-            // even before the user has connected ESI credentials.
+            // Finance reconciliation runs even before ESI is configured.
             let reconciliation_storage = Arc::clone(&storage);
             tauri::async_runtime::spawn(async move {
                 let mut timer = tokio::time::interval(Duration::from_secs(15 * 60));
@@ -28,38 +26,15 @@ fn main() {
                 }
             });
 
-            // Start local ESI workers automatically only after all three finance
-            // characters and the corporation have valid secure-store credentials.
-            let settings: AppSettings = storage
-                .read("settings.json")
-                .map_err(|error| std::io::Error::other(error.to_string()))?;
-            let characters: Vec<CharacterRecord> = storage
-                .read("characters.json")
-                .map_err(|error| std::io::Error::other(error.to_string()))?;
-            let corporation: Option<CorporationRecord> = storage
-                .read("corporation.json")
-                .map_err(|error| std::io::Error::other(error.to_string()))?;
-            let active: Vec<&CharacterRecord> =
-                characters.iter().filter(|character| character.enabled).collect();
-
-            let credentials_ready = settings.esi_client_id.is_some()
-                && active.len() == 3
-                && active.iter().all(|character| {
-                    EsiTokenVault::load("character", character.character_id).is_ok()
-                })
-                && corporation.as_ref().is_some_and(|corp| {
-                    EsiTokenVault::load("corporation", corp.corporation_id).is_ok()
-                });
-
-            if credentials_ready {
-                let service = Arc::new(
-                    EsiSyncService::new(Arc::clone(&storage))
-                        .map_err(|error| std::io::Error::other(error.to_string()))?,
-                );
-                tauri::async_runtime::spawn(async move {
-                    service.run_background_workers().await;
-                });
-            }
+            // The workers remain alive and wait quietly until all three character
+            // tokens and the corporation token have been connected in Settings.
+            let sync_service = Arc::new(
+                EsiSyncService::new(Arc::clone(&storage))
+                    .map_err(|error| std::io::Error::other(error.to_string()))?,
+            );
+            tauri::async_runtime::spawn(async move {
+                sync_service.run_background_workers().await;
+            });
 
             Ok(())
         })
