@@ -184,7 +184,7 @@ fn replace_file(source: &Path, destination: &Path) -> Result<(), StorageError> {
 
 #[cfg(windows)]
 fn replace_file(source: &Path, destination: &Path) -> Result<(), StorageError> {
-    use std::{os::windows::ffi::OsStrExt, ptr};
+    use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{
         MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
     };
@@ -201,7 +201,6 @@ fn replace_file(source: &Path, destination: &Path) -> Result<(), StorageError> {
     if ok == 0 {
         return Err(std::io::Error::last_os_error().into());
     }
-    let _ = ptr::null::<u16>();
     Ok(())
 }
 
