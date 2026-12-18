@@ -1,0 +1,147 @@
+const invoke = window.__TAURI__.core.invoke;
+const $ = (id) => document.getElementById(id);
+let dashboard = null;
+let characters = [];
+let corporation = null;
+let settings = null;
+let sessions = [];
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+}
+function isk(value) {
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 0 }) + " ISK";
+}
+function date(value) {
+  return value ? new Date(value).toLocaleString() : "—";
+}
+function notice(message, isError=false) {
+  const node=$("notice"); node.textContent=message; node.classList.remove("hidden","error");
+  if(isError) node.classList.add("error");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function clearNotice(){ $("notice").classList.add("hidden"); }
+
+function navigate(page) {
+  document.querySelectorAll(".page").forEach(node=>node.classList.remove("active"));
+  document.querySelectorAll(".nav-item").forEach(node=>node.classList.toggle("active",node.dataset.page===page));
+  $("page-"+page).classList.add("active");
+  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Pochven Assets",sessions:"ISK per Hour",settings:"Settings"})[page];
+  if(page==="finances") loadWallet();
+  if(page==="assets") renderAssets();
+  if(page==="sessions") loadSessions();
+  if(page==="settings") loadSettings();
+}
+
+async function loadDashboard() {
+  dashboard=await invoke("get_dashboard");
+  const t=dashboard.totals, a=dashboard.assets;
+  $("dashboard-cards").innerHTML=[
+    ["Sites completed",t.sites_completed,"Since financial period reset"],
+    ["Site revenue",isk(t.site_revenue_isk),"27,000,000 ISK per site"],
+    ["Character expenses",isk(t.character_expenses_isk),"Tracked character wallets"],
+    ["Pochven assets",isk(a.grand_total_isk),"Three characters + corporation"]
+  ].map(([label,value,foot])=>`<div class="metric-card"><div class="metric-label">${esc(label)}</div><div class="metric-value">${esc(value)}</div><div class="metric-foot">${esc(foot)}</div></div>`).join("");
+  $("period-details").innerHTML=[
+    ["Period started",date(dashboard.period_start)],
+    ["Telemetry on hand",Number(dashboard.telemetry_quantity||0).toLocaleString()],
+    ["Telemetry added this period",Number(t.telemetry_added||0).toLocaleString()],
+    ["Progress toward next site",`${t.telemetry_remainder} / 60 units`],
+    ["Financial period revenue",isk(t.site_revenue_isk)]
+  ].map(([k,v])=>`<div class="detail-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");
+  const workers=await invoke("get_worker_states");
+  $("worker-status").innerHTML=workers.length?workers.map(w=>`<div class="detail-row"><span>${esc(w.worker_name)}</span><strong>${w.last_error?'<span class="negative">Error</span>':esc(date(w.last_success_at))}</strong></div>`).join(""):'<div class="muted">No worker has completed a sync yet.</div>';
+}
+async function loadWallet(){
+  const rows=await invoke("get_wallet_entries");
+  $("wallet-table").innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(date(r.date))}</td><td>${esc(r.owner_kind)} #${esc(r.owner_id)}</td><td>${esc(r.reference_type)}</td><td>${esc(r.description)}</td><td class="number ${r.amount_isk<0?'negative':'positive'}">${esc(isk(r.amount_isk))}</td></tr>`).join(""):'<tr><td colspan="5" class="muted">No wallet journal records synchronized yet.</td></tr>';
+}
+function renderAssets(){
+  if(!dashboard)return;
+  const a=dashboard.assets;
+  $("asset-cards").innerHTML=[
+    ["Character assets",isk(a.character_assets_isk)],
+    ["Corporation assets",isk(a.corporation_assets_isk)],
+    ["Combined Pochven assets",isk(a.grand_total_isk)]
+  ].map(([k,v])=>`<div class="metric-card"><div class="metric-label">${esc(k)}</div><div class="metric-value">${esc(v)}</div></div>`).join("");
+  $("assets-table").innerHTML=a.lines.length?a.lines.map(x=>`<tr><td>${esc(x.owner_kind)} #${esc(x.owner_id)}</td><td>${esc(x.location_name)}</td><td>${esc(x.type_name)}</td><td class="number">${Number(x.quantity).toLocaleString()}</td><td class="number">${esc(isk(x.unit_price_isk))}</td><td class="number positive">${esc(isk(x.total_value_isk))}</td></tr>`).join(""):'<tr><td colspan="6" class="muted">No qualifying Pochven assets have been synchronized or valued yet.</td></tr>';
+}
+async function loadSessions(){
+  sessions=await invoke("get_sessions");
+  const active=sessions.find(s=>!s.stopped_at);
+  $("session-state").textContent=active?"Session running":"No active session";
+  $("start-session").disabled=!!active;
+  $("stop-session").disabled=!active;
+  $("sessions-table").innerHTML=sessions.length?sessions.map(s=>`<tr><td>${esc(date(s.started_at))}</td><td>${esc(date(s.stopped_at))}</td><td>${esc(s.ship_name)}</td><td class="number">${esc(isk(s.payout_isk))}</td><td class="number">${Number(s.telemetry_units||0).toLocaleString()}</td><td class="number">${esc(isk(s.expenses_isk))}</td><td class="number positive">${esc(isk(s.isk_per_hour))}</td></tr>`).join(""):'<tr><td colspan="7" class="muted">No sessions recorded.</td></tr>';
+}
+async function loadSettings(){
+  [settings,characters,corporation]=await Promise.all([invoke("get_settings"),invoke("get_characters"),invoke("get_corporation")]);
+  $("esi-client-id").value=settings.esi_client_id||"";
+  $("esi-user-agent").value=settings.esi_user_agent||"";
+  $("corp-id").value=corporation?.corporation_id||"";
+  $("corp-name").value=corporation?.name||"";
+  $("telemetry-type-id").value=settings.telemetry_type_id;
+  $("telemetry-unit-value").value=settings.telemetry_unit_value_isk;
+  $("telemetry-per-site").value=settings.telemetry_units_per_site;
+  $("market-refresh").value=settings.market_refresh_seconds;
+  const names=["Ipowimo","Turaneau's Ghost","Miela Morgan"];
+  $("character-fields").innerHTML=names.map((name,i)=>{
+    const c=characters[i]||{character_id:0,name,enabled:true};
+    return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(c.name||name)}"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in finance tracking</label></div>`;
+  }).join("");
+}
+async function saveSettings(){
+  settings.esi_client_id=$("esi-client-id").value.trim()||null;
+  settings.esi_user_agent=$("esi-user-agent").value.trim();
+  settings.telemetry_type_id=Number($("telemetry-type-id").value);
+  settings.telemetry_unit_value_isk=Number($("telemetry-unit-value").value);
+  settings.telemetry_units_per_site=Number($("telemetry-per-site").value);
+  settings.market_refresh_seconds=Number($("market-refresh").value);
+  await invoke("save_settings",{settings});
+  notice("Settings saved locally.");
+}
+async function saveCharacters(){
+  const list=[0,1,2].map(i=>({
+    character_id:Number(document.querySelector(`[data-char-id="${i}"]`).value||0),
+    name:document.querySelector(`[data-char-name="${i}"]`).value.trim(),
+    enabled:document.querySelector(`[data-char-enabled="${i}"]`).checked
+  })).filter(c=>c.character_id>0);
+  await invoke("save_characters",{characters:list});
+  characters=list; notice("Tracked characters saved.");
+}
+async function syncNow(){
+  clearNotice(); $("sync-button").disabled=true;
+  try{notice(await invoke("sync_now"));await loadDashboard();await loadSessions();}
+  catch(e){notice(String(e),true)}finally{$("sync-button").disabled=false}
+}
+async function refreshAll(){
+  clearNotice();
+  try{await loadDashboard();await loadSessions();if($("page-finances").classList.contains("active"))await loadWallet();notice("Dashboard refreshed.");}
+  catch(e){notice(String(e),true)}
+}
+
+document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
+$("refresh-button").addEventListener("click",refreshAll);
+$("sync-button").addEventListener("click",syncNow);
+$("save-settings").addEventListener("click",()=>saveSettings().catch(e=>notice(String(e),true)));
+$("save-characters").addEventListener("click",()=>saveCharacters().catch(e=>notice(String(e),true)));
+$("save-corp").addEventListener("click",async()=>{
+  try{await invoke("save_corporation",{corporation:{corporation_id:Number($("corp-id").value),name:$("corp-name").value.trim()}});notice("Corporation saved.");}
+  catch(e){notice(String(e),true)}
+});
+$("start-session").addEventListener("click",async()=>{
+  try{await invoke("start_session",{shipTypeId:$("ship-type-id").value?Number($("ship-type-id").value):null,shipName:$("ship-name").value.trim()});await loadSessions();notice("ISK per Hour session started.");}
+  catch(e){notice(String(e),true)}
+});
+$("stop-session").addEventListener("click",async()=>{
+  try{const r=await invoke("stop_session",{telemetryUnits:Number($("telemetry-units").value||0)});await loadSessions();notice(`Session stopped. Net: ${isk(r.totals.net_isk)} · ${isk(r.totals.isk_per_hour)} per hour. Reconciliation continues for 90 minutes.`);}
+  catch(e){notice(String(e),true)}
+});
+$("reset-period").addEventListener("click",async()=>{
+  if(!confirm("Reset the finance period and capture the current telemetry baseline? Historical records will be preserved."))return;
+  try{await invoke("reset_financial_period");await loadDashboard();notice("Financial period reset. Historical records preserved.");}catch(e){notice(String(e),true)}
+});
+$("reset-timer").addEventListener("click",async()=>{
+  try{await invoke("reset_180_day_timer");notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}
+});
+(async()=>{try{await loadDashboard();await loadSessions();}catch(e){notice(String(e),true)}})();
