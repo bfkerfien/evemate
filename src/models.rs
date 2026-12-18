@@ -67,6 +67,10 @@ pub struct WalletEntry {
     pub balance_isk: i64,
     pub reference_type: String,
     pub description: String,
+    pub first_party_id: Option<u64>,
+    pub second_party_id: Option<u64>,
+    pub context_id: Option<u64>,
+    pub context_id_type: Option<String>,
     pub is_operational_expense: bool,
     pub source_id: Option<String>,
 }
