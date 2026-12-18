@@ -273,6 +273,10 @@ impl EsiClient {
                 amount_isk: entry.amount.unwrap_or_default().round() as i64,
                 balance_isk: entry.balance.unwrap_or_default().round() as i64,
                 reference_type: entry.reference_type.clone(),
+                first_party_id: entry.first_party_id,
+                second_party_id: entry.second_party_id,
+                context_id: entry.context_id,
+                context_id_type: entry.context_id_type.clone(),
                 description: entry
                     .description
                     .clone()
