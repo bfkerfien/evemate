@@ -100,7 +100,7 @@ pub fn calculate_pochven_asset_totals(
                 let Some(parent_id) = current.parent_item_id else { break };
                 let key = (current.owner_kind.clone(), current.owner_id, parent_id);
                 let Some(parent) = by_owner_item.get(&key) else { break };
-                current = parent;
+                current = *parent;
             }
             if excluded {
                 continue;
