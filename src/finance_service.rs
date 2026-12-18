@@ -2,10 +2,12 @@ use chrono::{DateTime, Datelike, TimeZone, Utc};
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::finance::{
+    apply_session_totals, calculate_period_totals, calculate_session_totals, reconciliation_due,
+    schedule_next_reconciliation, stop_session, PeriodTotals, SessionTotals,
+};
 use crate::{
-    calculate_period_totals, calculate_session_totals, reconciliation_due,
-    schedule_next_reconciliation, stop_session, AppSettings, AppStorage, CharacterRecord,
-    IskHourSession, PeriodTotals, SessionTotals, StorageError, WalletEntry,
+    AppSettings, AppStorage, CharacterRecord, IskHourSession, StorageError, WalletEntry,
 };
 
 #[derive(Debug, Error)]
@@ -91,7 +93,7 @@ impl<'a> FinanceService<'a> {
             .map_err(FinanceServiceError::InvalidSession)?;
         let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
         let totals = calculate_session_totals(session, &entries);
-        crate::apply_session_totals(session, totals);
+        apply_session_totals(session, totals);
         let stopped = session.clone();
         self.storage.write("isk_hour_sessions.json", &sessions)?;
         Ok((stopped, totals))
