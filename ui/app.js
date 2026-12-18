@@ -53,7 +53,10 @@ async function loadDashboard() {
     ["Telemetry on hand",Number(dashboard.telemetry_quantity||0).toLocaleString()],
     ["Telemetry added this period",Number(t.telemetry_added||0).toLocaleString()],
     ["Progress toward next site",`${t.telemetry_remainder} / 60 units`],
-    ["Financial period revenue",isk(t.site_revenue_isk)]
+    ["Financial period revenue",isk(t.site_revenue_isk)],
+    ["Tracked character assets",isk(p.character_assets_isk)],
+    ["Tracked character wallet cash",isk(p.character_cash_isk)],
+    ["Character net worth after reserve",isk(p.character_net_worth_isk)]
   ].map(([k,v])=>`<div class="detail-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");
   const workers=await invoke("get_worker_states");
   $("worker-status").innerHTML=workers.length?workers.map(w=>`<div class="detail-row"><span>${esc(w.worker_name)}</span><strong>${w.last_error?'<span class="negative">Error</span>':esc(date(w.last_success_at))}</strong></div>`).join(""):'<div class="muted">No worker has completed a sync yet.</div>';
