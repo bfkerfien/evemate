@@ -66,6 +66,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_dashboard,
             commands::get_wallet_entries,
+            commands::get_site_events,
             commands::get_sessions,
             commands::get_characters,
             commands::get_corporation,
