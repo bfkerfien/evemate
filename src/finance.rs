@@ -42,6 +42,7 @@ pub struct AssetValuationLine {
     pub type_name: String,
     pub quantity: i64,
     pub unit_price_isk: i64,
+    pub price_available: bool,
     pub total_value_isk: i64,
     pub location_name: String,
 }
@@ -202,15 +203,16 @@ pub fn calculate_pochven_asset_totals(
             }
         }
 
-        let unit_price = if asset.type_id == TELEMETRY_TYPE_ID {
-            TELEMETRY_UNIT_VALUE_ISK
-        } else {
-            let Some(price) = buy_prices.get(&asset.type_id) else { continue };
-            *price
-        };
-        if unit_price <= 0 || asset.quantity <= 0 {
+        if asset.quantity <= 0 {
             continue;
         }
+        let (unit_price, price_available) = if asset.type_id == TELEMETRY_TYPE_ID {
+            (TELEMETRY_UNIT_VALUE_ISK, true)
+        } else if let Some(price) = buy_prices.get(&asset.type_id) {
+            (*price, true)
+        } else {
+            (0, false)
+        };
 
         let line_value = unit_price.saturating_mul(asset.quantity);
         if is_tracked_character {
@@ -227,6 +229,7 @@ pub fn calculate_pochven_asset_totals(
             type_name: asset.type_name.clone(),
             quantity: asset.quantity,
             unit_price_isk: unit_price,
+            price_available,
             total_value_isk: line_value,
             location_name: asset.root_location_name.clone(),
         });
