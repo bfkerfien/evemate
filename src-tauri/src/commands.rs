@@ -275,7 +275,7 @@ async fn authenticate_with_eve_sso(
         .exchange_authorization_code(client_id, REDIRECT_URI, &code, &request.code_verifier)
         .await
         .map_err(err)?;
-    let identity = EsiOAuthClient::decode_access_token(&tokens.access_token, client_id).map_err(err)?;
+    let identity = oauth.verify_access_token(&tokens.access_token, client_id).await.map_err(err)?;
     for required in scopes {
         if !identity.scopes.iter().any(|scope| scope == required) {
             return Err(format!("EVE SSO did not grant required scope: {required}"));
