@@ -81,18 +81,61 @@ impl AppStorage {
         let path = self.safe_data_path(file_name)?;
         let lock = self.lock_file(file_name)?;
         lock.lock_exclusive()?;
+        self.write_locked(file_name, &path, value)?;
+        FileExt::unlock(&lock)?;
+        Ok(())
+    }
 
+    /// Atomically read-modify-write one JSON document under a single exclusive lock.
+    /// This prevents two local workers from overwriting each other's updates.
+    pub fn update<T, R, F>(
+        &self,
+        file_name: &str,
+        default_value: T,
+        operation: F,
+    ) -> Result<R, StorageError>
+    where
+        T: DeserializeOwned + Serialize,
+        F: FnOnce(&mut T) -> R,
+    {
+        let path = self.safe_data_path(file_name)?;
+        let lock = self.lock_file(file_name)?;
+        lock.lock_exclusive()?;
+
+        let mut value = if path.exists() {
+            let mut file = File::open(&path)?;
+            let mut contents = String::new();
+            file.read_to_string(&mut contents)?;
+            serde_json::from_str(&contents)?
+        } else {
+            default_value
+        };
+
+        let result = operation(&mut value);
+        self.write_locked(file_name, &path, &value)?;
+        FileExt::unlock(&lock)?;
+        Ok(result)
+    }
+
+    fn write_locked<T: Serialize>(
+        &self,
+        file_name: &str,
+        path: &Path,
+        value: &T,
+    ) -> Result<(), StorageError> {
         if path.exists() {
             let backup_name = format!(
                 "{}.{}.bak",
                 file_name,
                 chrono::Utc::now().format("%Y%m%dT%H%M%S%.fZ")
             );
-            fs::copy(&path, self.backups_dir().join(backup_name))?;
+            fs::copy(path, self.backups_dir().join(backup_name))?;
         }
 
         let bytes = serde_json::to_vec_pretty(value)?;
-        let temp_path = self.data_dir().join(format!(".{}.{}.tmp", file_name, Uuid::new_v4()));
+        let temp_path = self
+            .data_dir()
+            .join(format!(".{}.{}.tmp", file_name, Uuid::new_v4()));
         let mut temp_file = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -101,8 +144,7 @@ impl AppStorage {
         temp_file.sync_all()?;
         drop(temp_file);
 
-        replace_file(&temp_path, &path)?;
-        FileExt::unlock(&lock)?;
+        replace_file(&temp_path, path)?;
         Ok(())
     }
 
