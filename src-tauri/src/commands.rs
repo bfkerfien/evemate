@@ -2,7 +2,7 @@ use chrono::Utc;
 use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiSyncService, FinanceDashboard, FinanceService, IskHourSession,
-    MarketPrice, SessionTotals, WalletEntry, WorkerState,
+    SessionTotals, WalletEntry, WorkerState,
 };
 use serde::Serialize;
 use std::sync::Arc;
