@@ -2,7 +2,7 @@
 
 EVE Mate is a standalone Windows desktop application for Potchven finance tracking. It is being built with Rust and Tauri, with local JSON flat-file storage.
 
-It does not require SeAT, Laravel, PHP, Docker, SQLite, or a server-side database. ESI is accessed directly over HTTPS.
+It runs entirely as a local Windows application with JSON storage. ESI is accessed directly over HTTPS.
 
 ## Implemented foundation
 
