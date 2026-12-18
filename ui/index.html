@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EVE Mate</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">E</div><div><strong>EVE Mate</strong><small>Standalone companion</small></div></div>
+      <nav id="navigation">
+        <button class="nav-item active" data-page="dashboard">Overview</button>
+        <button class="nav-item" data-page="finances">Finances</button>
+        <button class="nav-item" data-page="assets">Pochven Assets</button>
+        <button class="nav-item" data-page="sessions">ISK per Hour</button>
+        <button class="nav-item" data-page="settings">Settings</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="status-dot"></span><span id="connection-status">Local data ready</span>
+        <small>No SeAT · No server database</small>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div><p class="eyebrow">EVE ONLINE COMPANION</p><h1 id="page-title">Overview</h1></div>
+        <div class="top-actions"><button class="button secondary" id="refresh-button">Refresh</button><button class="button primary" id="sync-button">Sync ESI</button></div>
+      </header>
+      <div id="notice" class="notice hidden"></div>
+      <section id="page-dashboard" class="page active">
+        <div class="card-grid" id="dashboard-cards"></div>
+        <div class="content-grid">
+          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCIAL PERIOD</p><h2>Potchven activity</h2></div><button class="text-button" id="reset-period">Reset period</button></div><div id="period-details" class="detail-list"></div></article>
+          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">BACKGROUND TASKS</p><h2>Sync status</h2></div></div><div id="worker-status" class="detail-list"></div></article>
+        </div>
+      </section>
+      <section id="page-finances" class="page">
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">WALLET JOURNAL</p><h2>Recent entries</h2></div></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Owner</th><th>Reference</th><th>Description</th><th class="number">Amount</th></tr></thead><tbody id="wallet-table"></tbody></table></div></article>
+      </section>
+      <section id="page-assets" class="page">
+        <div class="card-grid" id="asset-cards"></div>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">REGION 10000070</p><h2>Tracked inventory</h2><p class="muted">Three tracked characters and corporation inventory, excluding CorpSAG3.</p></div></div><div class="table-wrap"><table><thead><tr><th>Owner</th><th>Location</th><th>Item</th><th class="number">Quantity</th><th class="number">Jita buy</th><th class="number">Value</th></tr></thead><tbody id="assets-table"></tbody></table></div></article>
+      </section>
+      <section id="page-sessions" class="page">
+        <article class="panel session-panel">
+          <div class="panel-heading"><div><p class="eyebrow">RATTING SESSION</p><h2>ISK per Hour tracker</h2></div><span id="session-state" class="pill">No active session</span></div>
+          <div class="form-row"><label>Ship name<input id="ship-name" placeholder="e.g. Rattlesnake"></label><label>Ship type ID<input id="ship-type-id" type="number" min="1" placeholder="Optional"></label></div>
+          <div class="form-row"><label>Telemetry units at stop<input id="telemetry-units" type="number" min="0" value="0"></label><div class="button-row"><button class="button primary" id="start-session">Start session</button><button class="button danger" id="stop-session">Stop session</button></div></div>
+          <p class="muted">Session earnings include Division 1 corporate reward payouts, telemetry at 300,000 ISK per unit, and eligible character wallet expenses. Corporation tax is excluded. Stopped sessions reconcile every 15 minutes for up to 90 minutes.</p>
+        </article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">HISTORY</p><h2>Session ledger</h2></div></div><div class="table-wrap"><table><thead><tr><th>Started</th><th>Stopped</th><th>Ship</th><th class="number">Ticks</th><th class="number">Telemetry</th><th class="number">Expenses</th><th class="number">Net ISK/hr</th></tr></thead><tbody id="sessions-table"></tbody></table></div></article>
+      </section>
+      <section id="page-settings" class="page">
+        <div class="content-grid">
+          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">EVE SSO</p><h2>ESI connection</h2></div></div>
+            <label>EVE SSO Client ID<input id="esi-client-id" placeholder="Client ID from EVE Developer Portal"></label>
+            <label>ESI User-Agent<input id="esi-user-agent" placeholder="EVE Mate (contact email)"></label>
+            <p class="muted">OAuth tokens are stored in the Windows Credential Manager, not in JSON files. Register the desktop redirect URI in your EVE SSO application before connecting characters.</p>
+            <p class="small-code">http://127.0.0.1:49152/callback</p>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">CORPORATION</p><h2>Tracked corporation</h2></div></div>
+            <label>Corporation ID<input id="corp-id" type="number" min="1"></label>
+            <label>Corporation name<input id="corp-name"></label>
+            <button class="button secondary" id="save-corp">Save corporation</button>
+          </article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCE OWNERS</p><h2>Tracked characters</h2></div></div><div id="character-fields" class="character-fields"></div><button class="button secondary" id="save-characters">Save characters</button></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ACCOUNT SETTINGS</p><h2>Finance rules</h2></div></div><div class="form-row"><label>Telemetry item type ID<input id="telemetry-type-id" type="number"></label><label>Telemetry value (ISK/unit)<input id="telemetry-unit-value" type="number"></label><label>Units per site<input id="telemetry-per-site" type="number"></label><label>Market refresh (seconds)<input id="market-refresh" type="number"></label></div><button class="button primary" id="save-settings">Save settings</button><button class="button secondary" id="reset-timer">Reset 180-day timer</button></article>
+      </section>
+      <footer>All finance data is stored locally as JSON. ESI is the only external data connection.</footer>
+    </main>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
