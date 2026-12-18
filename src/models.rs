@@ -12,6 +12,8 @@ pub struct AppSettings {
     pub telemetry_units_per_site: u32,
     pub payout_per_character_isk: i64,
     pub market_refresh_seconds: u64,
+    pub finance_period_start_at: Option<DateTime<Utc>>,
+    pub telemetry_baseline_quantity: u64,
 }
 
 impl Default for AppSettings {
@@ -25,6 +27,8 @@ impl Default for AppSettings {
             telemetry_units_per_site: 60,
             payout_per_character_isk: 9_000_000,
             market_refresh_seconds: 300,
+            finance_period_start_at: None,
+            telemetry_baseline_quantity: 0,
         }
     }
 }
