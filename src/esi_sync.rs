@@ -98,8 +98,7 @@ impl EsiSyncService {
             );
         }
 
-        if let Some(corporation) = corporation {
-            if corporation.corporation_id > 0 {
+        if let Some(corporation) = corporation.filter(|corp| corp.corporation_id > 0) {
                 let tokens = self
                     .usable_token("corporation", corporation.corporation_id, client_id)
                     .await?;
@@ -146,7 +145,6 @@ impl EsiSyncService {
                     "corporation",
                     mapped_assets,
                 );
-            }
         }
 
         self.storage.write("wallet_entries.json", &wallet_entries)?;
