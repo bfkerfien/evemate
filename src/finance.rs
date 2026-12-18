@@ -34,7 +34,7 @@ pub fn calculate_session_totals(
     session: &IskHourSession,
     entries: &[WalletEntry],
 ) -> SessionTotals {
-    let (Some(start), Some(stop)) = (session.started_at, session.stopped_at) else {
+    let (Some(start), Some(stop)) = (session.started_at.as_ref(), session.stopped_at.as_ref()) else {
         return SessionTotals::default();
     };
 
@@ -42,7 +42,7 @@ pub fn calculate_session_totals(
     let mut character_expenses: i64 = 0;
 
     for entry in entries {
-        let Some(occurred_at) = entry.date else { continue };
+        let Some(occurred_at) = entry.date.as_ref() else { continue };
         if occurred_at < start || occurred_at > stop {
             continue;
         }
@@ -71,7 +71,7 @@ pub fn calculate_session_totals(
 
     let ticks_isk = i64::from(payout_count) * CORPORATE_PAYOUT_ISK;
     let telemetry_value = i64::from(session.telemetry_units) * TELEMETRY_UNIT_VALUE_ISK;
-    let duration = (stop - start).num_seconds().max(1);
+    let duration = (stop.clone() - start.clone()).num_seconds().max(1);
     let net = ticks_isk + telemetry_value - character_expenses;
     let hourly = ((net as f64) * 3600.0 / duration as f64).round() as i64;
 
@@ -95,16 +95,16 @@ pub fn apply_session_totals(session: &mut IskHourSession, totals: SessionTotals)
 }
 
 pub fn reconciliation_due(session: &IskHourSession, now: DateTime<Utc>) -> bool {
-    let (Some(stopped), Some(next)) = (session.stopped_at, session.next_reconciliation_at) else {
+    let (Some(stopped), Some(next)) = (session.stopped_at.as_ref(), session.next_reconciliation_at.as_ref()) else {
         return false;
     };
     !session.reconciliation_complete
         && now >= next
-        && now <= stopped + Duration::minutes(RECONCILIATION_WINDOW_MINUTES)
+        && now <= stopped.clone() + Duration::minutes(RECONCILIATION_WINDOW_MINUTES)
 }
 
 pub fn schedule_next_reconciliation(session: &mut IskHourSession, now: DateTime<Utc>) {
-    let Some(stopped) = session.stopped_at else { return };
+    let Some(stopped) = session.stopped_at.clone() else { return };
     let deadline = stopped + Duration::minutes(RECONCILIATION_WINDOW_MINUTES);
     session.reconciliation_deadline = Some(deadline);
     let next = now + Duration::minutes(RECONCILIATION_INTERVAL_MINUTES);
@@ -150,7 +150,7 @@ pub fn calculate_period_totals(
 
     for entry in entries {
         let Some(occurred_at) = entry.date else { continue };
-        if occurred_at < period_start
+        if occurred_at < &period_start
             || entry.owner_kind.trim().eq_ignore_ascii_case("character") == false
             || entry.amount_isk >= 0
             || !entry.is_operational_expense
