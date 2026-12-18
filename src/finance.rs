@@ -53,6 +53,46 @@ pub struct PochvenAssetTotals {
     pub lines: Vec<AssetValuationLine>,
 }
 
+
+pub fn corporation_telemetry_quantity(
+    assets: &[crate::models::AssetRecord],
+    corporation_id: u64,
+) -> u64 {
+    use std::collections::{HashMap, HashSet};
+
+    let by_item: HashMap<i64, &crate::models::AssetRecord> = assets
+        .iter()
+        .filter(|asset| asset.owner_kind == "corporation" && asset.owner_id == corporation_id)
+        .map(|asset| (asset.item_id, asset))
+        .collect();
+
+    assets
+        .iter()
+        .filter(|asset| {
+            asset.owner_kind == "corporation"
+                && asset.owner_id == corporation_id
+                && asset.type_id == TELEMETRY_TYPE_ID
+        })
+        .filter(|asset| {
+            let mut current = *asset;
+            let mut visited = HashSet::new();
+            for _ in 0..100 {
+                if !visited.insert(current.item_id) {
+                    return false;
+                }
+                if current.location_flag.eq_ignore_ascii_case("CorpSAG3") {
+                    return true;
+                }
+                let Some(parent_id) = current.parent_item_id else { return false };
+                let Some(parent) = by_item.get(&parent_id) else { return false };
+                current = *parent;
+            }
+            false
+        })
+        .map(|asset| asset.quantity.max(0) as u64)
+        .sum()
+}
+
 pub fn calculate_pochven_asset_totals(
     assets: &[crate::models::AssetRecord],
     prices: &[crate::models::MarketPrice],
