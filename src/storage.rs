@@ -225,6 +225,33 @@ mod tests {
         assert!(store.data_dir().join("wallet_entries.json").exists());
     }
 
+
+    #[test]
+    fn concurrent_updates_do_not_lose_json_writes() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let mut threads = Vec::new();
+
+        for _ in 0..6 {
+            let root = root.clone();
+            threads.push(std::thread::spawn(move || {
+                let store = AppStorage::open(root).unwrap();
+                for _ in 0..25 {
+                    store.update("counter.json", 0_u64, |counter| {
+                        *counter += 1;
+                    }).unwrap();
+                }
+            }));
+        }
+
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        let store = AppStorage::open(dir.path()).unwrap();
+        let count: u64 = store.read("counter.json").unwrap();
+        assert_eq!(count, 150);
+    }
+
     #[test]
     fn rejects_path_traversal() {
         let dir = tempdir().unwrap();
