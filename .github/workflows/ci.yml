@@ -28,6 +28,9 @@ jobs:
       - name: Format desktop application
         if: runner.os == 'Windows'
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all
+      - name: Generate Windows application icons
+        if: runner.os == 'Windows'
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icon.ps1
       - name: Check Windows desktop application
         if: runner.os == 'Windows'
         run: cargo check --manifest-path src-tauri/Cargo.toml
