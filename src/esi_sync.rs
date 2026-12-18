@@ -5,7 +5,7 @@ use tokio::time::{interval, MissedTickBehavior};
 
 use crate::{
     AssetRecord, AppSettings, AppStorage, CorporationRecord, EsiAuthError, EsiClient, EsiError,
-    EsiOAuthClient, EsiTokenSet, EsiTokenVault, MarketPrice, WorkerState,
+    EsiOAuthClient, EsiTokenSet, EsiTokenVault, MarketPrice, TypeMetadata, WorkerState,
     WalletEntry,
 };
 
@@ -87,6 +87,7 @@ impl EsiSyncService {
             for asset in &mut mapped_assets {
                 asset.owner_name = character.name.clone();
             }
+            self.hydrate_asset_type_names(&esi, &mut mapped_assets).await?;
             self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
             summary.character_assets += mapped_assets.len();
             replace_owner_assets(
@@ -136,6 +137,7 @@ impl EsiSyncService {
                 for asset in &mut mapped_assets {
                     asset.owner_name = corporation.name.clone();
                 }
+                self.hydrate_asset_type_names(&esi, &mut mapped_assets).await?;
                 self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
                 summary.corporation_assets = mapped_assets.len();
                 replace_owner_assets(
@@ -209,6 +211,45 @@ impl EsiSyncService {
         Ok(refreshed)
     }
 
+
+
+    async fn hydrate_asset_type_names(
+        &self,
+        esi: &EsiClient,
+        assets: &mut [AssetRecord],
+    ) -> Result<(), SyncError> {
+        let mut metadata: Vec<TypeMetadata> = self.storage.read("type_names.json")?;
+        let known: std::collections::HashSet<u32> =
+            metadata.iter().map(|item| item.type_id).collect();
+        let missing: std::collections::BTreeSet<u32> = assets
+            .iter()
+            .map(|asset| asset.type_id)
+            .filter(|type_id| !known.contains(type_id))
+            .collect();
+
+        for type_id in missing {
+            if let Ok(info) = esi.universe_type_info(type_id).await {
+                metadata.push(TypeMetadata {
+                    type_id,
+                    name: info.name,
+                    volume_m3: info.volume,
+                    updated_at: Some(Utc::now()),
+                });
+            }
+        }
+
+        let by_id: HashMap<u32, &TypeMetadata> =
+            metadata.iter().map(|item| (item.type_id, item)).collect();
+        for asset in assets {
+            if let Some(info) = by_id.get(&asset.type_id) {
+                asset.type_name = info.name.clone();
+                asset.volume_m3 = info.volume_m3.unwrap_or_default();
+            }
+        }
+
+        self.storage.write("type_names.json", &metadata)?;
+        Ok(())
+    }
 
     async fn hydrate_asset_roots(
         &self,
