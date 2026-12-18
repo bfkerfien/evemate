@@ -297,7 +297,7 @@ async fn authenticate_with_eve_sso(
         .map_err(err)?;
     let identity = oauth.verify_access_token(&tokens.access_token, client_id).await.map_err(err)?;
     for required in required_scopes {
-        if !identity.scopes.iter().any(|scope| scope == required) {
+        if !identity.scopes.iter().any(|scope| scope.as_str() == *required) {
             return Err(format!("EVE SSO did not grant required scope: {required}"));
         }
     }
