@@ -62,11 +62,6 @@ impl<'a> FinanceService<'a> {
             return Err(FinanceServiceError::CharacterCount(active_ids.len()));
         }
 
-        let mut sessions: Vec<IskHourSession> = self.storage.read("isk_hour_sessions.json")?;
-        if sessions.iter().any(|session| session.stopped_at.is_none()) {
-            return Err(FinanceServiceError::SessionAlreadyRunning);
-        }
-
         let session = IskHourSession {
             id: Uuid::new_v4().to_string(),
             character_ids: active_ids,
@@ -75,9 +70,18 @@ impl<'a> FinanceService<'a> {
             started_at: Some(now),
             ..IskHourSession::default()
         };
-        sessions.push(session.clone());
-        self.storage.write("isk_hour_sessions.json", &sessions)?;
-        Ok(session)
+        let result = self.storage.update(
+            "isk_hour_sessions.json",
+            Vec::<IskHourSession>::new(),
+            |sessions| {
+                if sessions.iter().any(|existing| existing.stopped_at.is_none()) {
+                    return Err(FinanceServiceError::SessionAlreadyRunning);
+                }
+                sessions.push(session.clone());
+                Ok(session)
+            },
+        )?;
+        result
     }
 
     pub fn stop_active_session(
@@ -85,21 +89,24 @@ impl<'a> FinanceService<'a> {
         telemetry_units: u32,
         now: DateTime<Utc>,
     ) -> Result<(IskHourSession, SessionTotals), FinanceServiceError> {
-        let mut sessions: Vec<IskHourSession> = self.storage.read("isk_hour_sessions.json")?;
-        let session = sessions
-            .iter_mut()
-            .rev()
-            .find(|session| session.stopped_at.is_none())
-            .ok_or(FinanceServiceError::NoActiveSession)?;
-
-        stop_session(session, now, telemetry_units)
-            .map_err(FinanceServiceError::InvalidSession)?;
         let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
-        let totals = calculate_session_totals(session, &entries);
-        apply_session_totals(session, totals);
-        let stopped = session.clone();
-        self.storage.write("isk_hour_sessions.json", &sessions)?;
-        Ok((stopped, totals))
+        let result = self.storage.update(
+            "isk_hour_sessions.json",
+            Vec::<IskHourSession>::new(),
+            |sessions| {
+                let session = sessions
+                    .iter_mut()
+                    .rev()
+                    .find(|session| session.stopped_at.is_none())
+                    .ok_or(FinanceServiceError::NoActiveSession)?;
+                stop_session(session, now, telemetry_units)
+                    .map_err(FinanceServiceError::InvalidSession)?;
+                let totals = calculate_session_totals(session, &entries);
+                apply_session_totals(session, totals);
+                Ok((session.clone(), totals))
+            },
+        )?;
+        result
     }
 
     pub fn reconcile_due_sessions(
