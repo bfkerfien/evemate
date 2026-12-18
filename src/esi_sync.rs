@@ -84,6 +84,9 @@ impl EsiSyncService {
                 "character",
                 Utc::now(),
             );
+            for asset in &mut mapped_assets {
+                asset.owner_name = character.name.clone();
+            }
             self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
             summary.character_assets += mapped_assets.len();
             replace_owner_assets(
@@ -130,6 +133,9 @@ impl EsiSyncService {
                     "corporation",
                     Utc::now(),
                 );
+                for asset in &mut mapped_assets {
+                    asset.owner_name = corporation.name.clone();
+                }
                 self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
                 summary.corporation_assets = mapped_assets.len();
                 replace_owner_assets(
