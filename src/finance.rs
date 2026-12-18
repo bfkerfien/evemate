@@ -30,6 +30,116 @@ pub struct PeriodTotals {
     pub character_expenses_isk: i64,
 }
 
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AssetValuationLine {
+    pub owner_id: u64,
+    pub owner_kind: String,
+    pub item_id: i64,
+    pub type_id: u32,
+    pub type_name: String,
+    pub quantity: i64,
+    pub unit_price_isk: i64,
+    pub total_value_isk: i64,
+    pub location_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PochvenAssetTotals {
+    pub character_assets_isk: i64,
+    pub corporation_assets_isk: i64,
+    pub grand_total_isk: i64,
+    pub lines: Vec<AssetValuationLine>,
+}
+
+pub fn calculate_pochven_asset_totals(
+    assets: &[crate::models::AssetRecord],
+    prices: &[crate::models::MarketPrice],
+    tracked_character_ids: &[u64],
+    corporation_id: Option<u64>,
+) -> PochvenAssetTotals {
+    use std::collections::{HashMap, HashSet};
+
+    let buy_prices: HashMap<u32, i64> = prices
+        .iter()
+        .filter(|price| price.region_id == Some(10_000_002))
+        .filter_map(|price| price.buy_price_isk.map(|value| (price.type_id, value.round() as i64)))
+        .collect();
+
+    let by_owner_item: HashMap<(String, u64, i64), &crate::models::AssetRecord> = assets
+        .iter()
+        .map(|asset| ((asset.owner_kind.clone(), asset.owner_id, asset.item_id), asset))
+        .collect();
+
+    let mut totals = PochvenAssetTotals::default();
+    for asset in assets {
+        let is_tracked_character = asset.owner_kind == "character"
+            && tracked_character_ids.contains(&asset.owner_id);
+        let is_tracked_corporation = asset.owner_kind == "corporation"
+            && corporation_id == Some(asset.owner_id);
+        if !is_tracked_character && !is_tracked_corporation {
+            continue;
+        }
+        if asset.root_region_id != Some(10000070) {
+            continue;
+        }
+
+        if is_tracked_corporation {
+            let mut current = asset;
+            let mut visited = HashSet::new();
+            let mut excluded = false;
+            for _ in 0..100 {
+                if !visited.insert(current.item_id) {
+                    excluded = true;
+                    break;
+                }
+                if current.location_flag.eq_ignore_ascii_case("CorpSAG3") {
+                    excluded = true;
+                    break;
+                }
+                let Some(parent_id) = current.parent_item_id else { break };
+                let key = (current.owner_kind.clone(), current.owner_id, parent_id);
+                let Some(parent) = by_owner_item.get(&key) else { break };
+                current = parent;
+            }
+            if excluded {
+                continue;
+            }
+        }
+
+        let unit_price = if asset.type_id == TELEMETRY_TYPE_ID {
+            TELEMETRY_UNIT_VALUE_ISK
+        } else {
+            let Some(price) = buy_prices.get(&asset.type_id) else { continue };
+            *price
+        };
+        if unit_price <= 0 || asset.quantity <= 0 {
+            continue;
+        }
+
+        let line_value = unit_price.saturating_mul(asset.quantity);
+        if is_tracked_character {
+            totals.character_assets_isk = totals.character_assets_isk.saturating_add(line_value);
+        } else {
+            totals.corporation_assets_isk = totals.corporation_assets_isk.saturating_add(line_value);
+        }
+        totals.lines.push(AssetValuationLine {
+            owner_id: asset.owner_id,
+            owner_kind: asset.owner_kind.clone(),
+            item_id: asset.item_id,
+            type_id: asset.type_id,
+            type_name: asset.type_name.clone(),
+            quantity: asset.quantity,
+            unit_price_isk: unit_price,
+            total_value_isk: line_value,
+            location_name: asset.root_location_name.clone(),
+        });
+    }
+
+    totals.grand_total_isk = totals.character_assets_isk.saturating_add(totals.corporation_assets_isk);
+    totals
+}
+
 pub fn calculate_session_totals(
     session: &IskHourSession,
     entries: &[WalletEntry],
@@ -195,6 +305,60 @@ mod tests {
             wallet_division: division,
             ..WalletEntry::default()
         }
+    }
+
+
+    #[test]
+    fn pochven_assets_use_jita_buy_and_exclude_corporation_hangar_three() {
+        use crate::models::{AssetRecord, MarketPrice};
+
+        let assets = vec![
+            AssetRecord {
+                item_id: 1, owner_id: 10, owner_kind: "character".into(), type_id: 34,
+                type_name: "Tritanium".into(), quantity: 100, root_region_id: Some(10000070),
+                root_location_name: "Pochven Station".into(), ..AssetRecord::default()
+            },
+            AssetRecord {
+                item_id: 2, owner_id: 20, owner_kind: "corporation".into(), type_id: 34,
+                type_name: "Tritanium".into(), quantity: 50, location_flag: "CorpSAG2".into(),
+                root_region_id: Some(10000070), root_location_name: "Pochven Station".into(),
+                ..AssetRecord::default()
+            },
+            AssetRecord {
+                item_id: 3, owner_id: 20, owner_kind: "corporation".into(), type_id: 34,
+                type_name: "Tritanium".into(), quantity: 500, location_flag: "CorpSAG3".into(),
+                root_region_id: Some(10000070), root_location_name: "Pochven Station".into(),
+                ..AssetRecord::default()
+            },
+            AssetRecord {
+                item_id: 4, owner_id: 20, owner_kind: "corporation".into(), type_id: 89219,
+                type_name: "CorpSAG3 telemetry".into(), quantity: 60, location_flag: "CorpSAG3".into(),
+                root_region_id: Some(10000070), root_location_name: "Pochven Station".into(),
+                ..AssetRecord::default()
+            },
+            AssetRecord {
+                item_id: 5, owner_id: 99, owner_kind: "character".into(), type_id: 34,
+                type_name: "Tritanium".into(), quantity: 999, root_region_id: Some(10000070),
+                ..AssetRecord::default()
+            },
+            AssetRecord {
+                item_id: 6, owner_id: 10, owner_kind: "character".into(), type_id: 34,
+                type_name: "Tritanium".into(), quantity: 999, root_region_id: Some(10000002),
+                ..AssetRecord::default()
+            },
+        ];
+        let prices = vec![MarketPrice {
+            type_id: 34,
+            buy_price_isk: Some(5.0),
+            region_id: Some(10_000_002),
+            ..MarketPrice::default()
+        }];
+
+        let totals = calculate_pochven_asset_totals(&assets, &prices, &[10], Some(20));
+        assert_eq!(totals.character_assets_isk, 500);
+        assert_eq!(totals.corporation_assets_isk, 250);
+        assert_eq!(totals.grand_total_isk, 750);
+        assert_eq!(totals.lines.len(), 2);
     }
 
     #[test]
