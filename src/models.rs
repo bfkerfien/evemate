@@ -16,6 +16,7 @@ pub struct AppSettings {
     pub telemetry_baseline_quantity: u64,
     pub esi_client_id: Option<String>,
     pub esi_user_agent: String,
+    pub timer_reset_at: Option<DateTime<Utc>>,
 }
 
 impl Default for AppSettings {
@@ -33,6 +34,7 @@ impl Default for AppSettings {
             telemetry_baseline_quantity: 0,
             esi_client_id: None,
             esi_user_agent: "EVE Mate (configure contact details in Settings)".to_string(),
+            timer_reset_at: None,
         }
     }
 }
