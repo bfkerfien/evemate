@@ -1,9 +1,5 @@
 name: Rust CI
 
-concurrency:
-  group: rust-ci-${{ github.ref }}
-  cancel-in-progress: true
-
 on:
   push:
     branches: [main]
