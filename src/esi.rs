@@ -116,9 +116,17 @@ impl EsiClient {
         &self,
         character_id: u64,
     ) -> Result<Vec<EsiWalletJournalEntry>, EsiError> {
-        self.get_pages(
+        self.character_wallet_journal_since(character_id, None).await
+    }
+
+    pub async fn character_wallet_journal_since(
+        &self,
+        character_id: u64,
+        last_known_id: Option<u64>,
+    ) -> Result<Vec<EsiWalletJournalEntry>, EsiError> {
+        self.get_journal_since(
             &format!("/characters/{character_id}/wallet/journal/"),
-            &[],
+            last_known_id,
         )
         .await
     }
@@ -131,9 +139,21 @@ impl EsiClient {
         if !(1..=7).contains(&division) {
             return Err(EsiError::InvalidResponse("corporation wallet division must be 1 through 7".into()));
         }
-        self.get_pages(
+        self.corporation_wallet_journal_since(corporation_id, division, None).await
+    }
+
+    pub async fn corporation_wallet_journal_since(
+        &self,
+        corporation_id: u64,
+        division: u8,
+        last_known_id: Option<u64>,
+    ) -> Result<Vec<EsiWalletJournalEntry>, EsiError> {
+        if !(1..=7).contains(&division) {
+            return Err(EsiError::InvalidResponse("corporation wallet division must be 1 through 7".into()));
+        }
+        self.get_journal_since(
             &format!("/corporations/{corporation_id}/wallets/{division}/journal/"),
-            &[],
+            last_known_id,
         )
         .await
     }
@@ -234,6 +254,45 @@ impl EsiClient {
                 ..AssetRecord::default()
             })
             .collect()
+    }
+
+
+    async fn get_journal_since(
+        &self,
+        path: &str,
+        last_known_id: Option<u64>,
+    ) -> Result<Vec<EsiWalletJournalEntry>, EsiError> {
+        let url = format!("{}{}", self.base_url, path);
+        let mut all = Vec::new();
+        let mut expected_pages = None;
+
+        for page in 1..=MAX_PAGES {
+            let response = self.send_page(&url, &[], page).await?;
+            let page_count = response
+                .headers()
+                .get("X-Pages")
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse::<u32>().ok())
+                .unwrap_or(1);
+
+            if page_count == 0 || page_count > MAX_PAGES {
+                return Err(EsiError::InvalidResponse(format!("invalid X-Pages header: {page_count}")));
+            }
+            if expected_pages.is_some_and(|expected| expected != page_count) {
+                return Err(EsiError::InvalidResponse("ESI journal pagination changed during sync".into()));
+            }
+            expected_pages = Some(page_count);
+
+            let rows: Vec<EsiWalletJournalEntry> = response.json().await?;
+            let overlap = rows.iter().any(|row| last_known_id.is_some_and(|known| row.id <= known));
+            all.extend(rows.into_iter().filter(|row| last_known_id.is_none_or(|known| row.id > known)));
+
+            if overlap || page >= page_count {
+                return Ok(all);
+            }
+        }
+
+        Err(EsiError::InvalidResponse("ESI journal pagination exceeded the safety limit".into()))
     }
 
     async fn get_pages<T: DeserializeOwned>(
