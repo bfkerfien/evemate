@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 use crate::finance::{
     apply_session_totals, calculate_period_totals, calculate_session_totals, reconciliation_due,
-    schedule_next_reconciliation, stop_session, PeriodTotals, SessionTotals,
+    calculate_pochven_asset_totals, schedule_next_reconciliation, stop_session,
+    PeriodTotals, PochvenAssetTotals, SessionTotals,
 };
 use crate::{
     AppSettings, AppStorage, CharacterRecord, IskHourSession, StorageError, WalletEntry,
@@ -31,6 +32,7 @@ pub struct FinanceDashboard {
     pub period_start: DateTime<Utc>,
     pub telemetry_quantity: u64,
     pub totals: PeriodTotals,
+    pub assets: PochvenAssetTotals,
 }
 
 pub struct FinanceService<'a> {
@@ -157,11 +159,27 @@ impl<'a> FinanceService<'a> {
             &entries,
             period_start,
         );
+        let assets: Vec<crate::AssetRecord> = self.storage.read("assets.json")?;
+        let prices: Vec<crate::MarketPrice> = self.storage.read("market_prices.json")?;
+        let characters: Vec<CharacterRecord> = self.storage.read("characters.json")?;
+        let corporation: Option<crate::CorporationRecord> = self.storage.read("corporation.json")?;
+        let tracked_ids: Vec<u64> = characters
+            .iter()
+            .filter(|character| character.enabled)
+            .map(|character| character.character_id)
+            .collect();
+        let assets = calculate_pochven_asset_totals(
+            &assets,
+            &prices,
+            &tracked_ids,
+            corporation.map(|record| record.corporation_id),
+        );
 
         Ok(FinanceDashboard {
             period_start,
             telemetry_quantity: telemetry_quantity_now,
             totals,
+            assets,
         })
     }
 }
