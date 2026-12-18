@@ -256,23 +256,37 @@ impl EsiSyncService {
         esi: &EsiClient,
         assets: &mut [AssetRecord],
     ) -> Result<(), SyncError> {
-        let mut station_ids = std::collections::BTreeSet::new();
+        let mut root_locations = std::collections::BTreeSet::new();
         for index in 0..assets.len() {
-            if let Some(root_id) = resolve_root_station_id(index, assets) {
-                station_ids.insert(root_id);
+            if let Some(root) = resolve_root_location(index, assets) {
+                root_locations.insert(root);
             }
         }
 
-        let mut resolved: HashMap<i64, (String, u64)> = HashMap::new();
-        for station_id in station_ids {
-            let station = esi.universe_station_info(station_id as u64).await?;
-            let system = esi.universe_system_info(station.system_id).await?;
-            resolved.insert(station_id, (station.name, system.region_id));
+        let mut resolved: HashMap<(i64, String), (String, u64)> = HashMap::new();
+        for (root_id, root_kind) in root_locations {
+            let location = if root_kind == "station" {
+                match esi.universe_station_info(root_id as u64).await {
+                    Ok(station) => Some((station.name, station.system_id)),
+                    Err(_) => None,
+                }
+            } else {
+                match esi.universe_structure_info(root_id as u64).await {
+                    Ok(structure) => Some((structure.name, structure.solar_system_id)),
+                    Err(_) => None,
+                }
+            };
+
+            if let Some((name, system_id)) = location {
+                if let Ok(system) = esi.universe_system_info(system_id).await {
+                    resolved.insert((root_id, root_kind), (name, system.region_id));
+                }
+            }
         }
 
         for index in 0..assets.len() {
-            if let Some(root_id) = resolve_root_station_id(index, assets) {
-                if let Some((name, region_id)) = resolved.get(&root_id) {
+            if let Some((root_id, root_kind)) = resolve_root_location(index, assets) {
+                if let Some((name, region_id)) = resolved.get(&(root_id, root_kind)) {
                     assets[index].root_location_id = Some(root_id);
                     assets[index].root_location_name = name.clone();
                     assets[index].root_region_id = Some(*region_id);
@@ -342,7 +356,7 @@ impl EsiSyncService {
 }
 
 
-fn resolve_root_station_id(index: usize, assets: &[AssetRecord]) -> Option<i64> {
+fn resolve_root_location(index: usize, assets: &[AssetRecord]) -> Option<(i64, String)> {
     let asset = assets.get(index)?;
     let owner_id = asset.owner_id;
     let owner_kind = asset.owner_kind.as_str();
@@ -354,7 +368,12 @@ fn resolve_root_station_id(index: usize, assets: &[AssetRecord]) -> Option<i64> 
             return None;
         }
         if current.location_type.eq_ignore_ascii_case("station") {
-            return Some(current.location_id);
+            return Some((current.location_id, "station".to_string()));
+        }
+        if current.location_type.eq_ignore_ascii_case("other")
+            || current.location_type.eq_ignore_ascii_case("structure")
+        {
+            return Some((current.location_id, "structure".to_string()));
         }
         if !current.location_type.eq_ignore_ascii_case("item") {
             return None;
