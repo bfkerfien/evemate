@@ -74,7 +74,7 @@ pub fn calculate_ship_performance(sessions: &[IskHourSession]) -> Vec<ShipPerfor
         let (Some(start), Some(stop)) = (session.started_at.as_ref(), session.stopped_at.as_ref()) else {
             continue;
         };
-        let seconds = (stop.clone() - start.clone()).num_seconds().max(0);
+        let seconds = (*stop - *start).num_seconds().max(0);
         if seconds == 0 {
             continue;
         }
@@ -309,11 +309,11 @@ pub fn reconciliation_due(session: &IskHourSession, now: DateTime<Utc>) -> bool 
     };
     !session.reconciliation_complete
         && now >= *next
-        && now <= stopped.clone() + Duration::minutes(RECONCILIATION_WINDOW_MINUTES)
+        && now <= *stopped + Duration::minutes(RECONCILIATION_WINDOW_MINUTES)
 }
 
 pub fn schedule_next_reconciliation(session: &mut IskHourSession, now: DateTime<Utc>) {
-    let Some(stopped) = session.stopped_at.clone() else { return };
+    let Some(stopped) = session.stopped_at else { return };
     let deadline = stopped + Duration::minutes(RECONCILIATION_WINDOW_MINUTES);
     session.reconciliation_deadline = Some(deadline);
     let next = now + Duration::minutes(RECONCILIATION_INTERVAL_MINUTES);
@@ -337,10 +337,10 @@ pub fn stop_session(
     if session.started_at.is_none() {
         return Err("session has no start timestamp");
     }
-    session.stopped_at = Some(stopped_at.clone());
+    session.stopped_at = Some(stopped_at);
     session.telemetry_units = telemetry_units;
     session.reconciliation_deadline =
-        Some(stopped_at.clone() + Duration::minutes(RECONCILIATION_WINDOW_MINUTES));
+        Some(stopped_at + Duration::minutes(RECONCILIATION_WINDOW_MINUTES));
     // Initial calculation is immediate; the first follow-up runs 15 minutes later.
     session.next_reconciliation_at =
         Some(stopped_at + Duration::minutes(RECONCILIATION_INTERVAL_MINUTES));
