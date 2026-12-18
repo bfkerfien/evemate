@@ -55,6 +55,59 @@ pub struct PochvenAssetTotals {
 }
 
 
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ShipPerformance {
+    pub ship_type_id: Option<u32>,
+    pub ship_name: String,
+    pub session_count: u32,
+    pub total_hours: f64,
+    pub total_net_isk: i64,
+    pub average_isk_per_hour: i64,
+}
+
+pub fn calculate_ship_performance(sessions: &[IskHourSession]) -> Vec<ShipPerformance> {
+    use std::collections::HashMap;
+
+    let mut totals: HashMap<(Option<u32>, String), (u32, i64, i64)> = HashMap::new();
+    for session in sessions.iter().filter(|session| session.stopped_at.is_some()) {
+        let (Some(start), Some(stop)) = (session.started_at.as_ref(), session.stopped_at.as_ref()) else {
+            continue;
+        };
+        let seconds = (stop.clone() - start.clone()).num_seconds().max(0);
+        if seconds == 0 {
+            continue;
+        }
+        let key = (session.ship_type_id, session.ship_name.clone());
+        let entry = totals.entry(key).or_insert((0, 0, 0));
+        entry.0 = entry.0.saturating_add(1);
+        entry.1 = entry.1.saturating_add(seconds);
+        entry.2 = entry.2.saturating_add(session.net_isk);
+    }
+
+    let mut result: Vec<ShipPerformance> = totals
+        .into_iter()
+        .map(|((ship_type_id, ship_name), (session_count, total_seconds, total_net_isk))| {
+            let total_hours = total_seconds as f64 / 3600.0;
+            let average_isk_per_hour = if total_hours > 0.0 {
+                (total_net_isk as f64 / total_hours).round() as i64
+            } else {
+                0
+            };
+            ShipPerformance {
+                ship_type_id,
+                ship_name,
+                session_count,
+                total_hours,
+                total_net_isk,
+                average_isk_per_hour,
+            }
+        })
+        .collect();
+    result.sort_by(|left, right| right.average_isk_per_hour.cmp(&left.average_isk_per_hour));
+    result
+}
+
 pub fn corporation_telemetry_quantity(
     assets: &[crate::models::AssetRecord],
     corporation_id: u64,
@@ -350,6 +403,45 @@ mod tests {
         }
     }
 
+
+
+    #[test]
+    fn ship_performance_aggregates_hours_and_isk_per_hour() {
+        let start = Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap();
+        let sessions = vec![
+            IskHourSession {
+                ship_type_id: Some(587),
+                ship_name: "Rattlesnake".into(),
+                started_at: Some(start),
+                stopped_at: Some(start + Duration::hours(2)),
+                net_isk: 20_000_000,
+                ..IskHourSession::default()
+            },
+            IskHourSession {
+                ship_type_id: Some(587),
+                ship_name: "Rattlesnake".into(),
+                started_at: Some(start + Duration::hours(3)),
+                stopped_at: Some(start + Duration::hours(4)),
+                net_isk: 10_000_000,
+                ..IskHourSession::default()
+            },
+            IskHourSession {
+                ship_type_id: Some(621),
+                ship_name: "Caracal".into(),
+                started_at: Some(start),
+                stopped_at: None,
+                net_isk: 99_000_000,
+                ..IskHourSession::default()
+            },
+        ];
+
+        let performance = calculate_ship_performance(&sessions);
+        assert_eq!(performance.len(), 1);
+        assert_eq!(performance[0].ship_name, "Rattlesnake");
+        assert_eq!(performance[0].session_count, 2);
+        assert_eq!(performance[0].total_hours, 3.0);
+        assert_eq!(performance[0].average_isk_per_hour, 10_000_000);
+    }
 
     #[test]
     fn pochven_assets_use_jita_buy_and_exclude_corporation_hangar_three() {
