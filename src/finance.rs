@@ -109,6 +109,108 @@ pub fn calculate_ship_performance(sessions: &[IskHourSession]) -> Vec<ShipPerfor
     result
 }
 
+
+pub const CHARACTER_WALLET_RESERVE_ISK: i64 = 90_000_000;
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct PortfolioTotals {
+    pub corporation_hangar6_assets_isk: i64,
+    pub character_assets_isk: i64,
+    pub character_cash_isk: i64,
+    pub character_net_worth_isk: i64,
+}
+
+pub fn calculate_portfolio_totals(
+    assets: &[crate::models::AssetRecord],
+    prices: &[crate::models::MarketPrice],
+    wallet_entries: &[WalletEntry],
+    tracked_character_ids: &[u64],
+    corporation_id: Option<u64>,
+) -> PortfolioTotals {
+    use std::collections::{HashMap, HashSet};
+
+    let buy_prices: HashMap<u32, i64> = prices
+        .iter()
+        .filter(|price| price.region_id == Some(10_000_002))
+        .filter_map(|price| price.buy_price_isk.map(|value| (price.type_id, value.round() as i64)))
+        .collect();
+    let by_owner_item: HashMap<(String, u64, i64), &crate::models::AssetRecord> = assets
+        .iter()
+        .map(|asset| ((asset.owner_kind.clone(), asset.owner_id, asset.item_id), asset))
+        .collect();
+
+    let mut totals = PortfolioTotals::default();
+    for asset in assets {
+        if asset.quantity <= 0 {
+            continue;
+        }
+        let unit_price = if asset.type_id == TELEMETRY_TYPE_ID {
+            TELEMETRY_UNIT_VALUE_ISK
+        } else {
+            let Some(price) = buy_prices.get(&asset.type_id) else { continue };
+            *price
+        };
+        let value = unit_price.saturating_mul(asset.quantity);
+
+        if asset.owner_kind == "character" && tracked_character_ids.contains(&asset.owner_id) {
+            totals.character_assets_isk = totals.character_assets_isk.saturating_add(value);
+        } else if asset.owner_kind == "corporation"
+            && corporation_id == Some(asset.owner_id)
+            && asset_has_ancestor_flag(asset, "CorpSAG6", &by_owner_item)
+        {
+            totals.corporation_hangar6_assets_isk =
+                totals.corporation_hangar6_assets_isk.saturating_add(value);
+        }
+    }
+
+    let mut latest_balances: HashMap<u64, (DateTime<Utc>, i64)> = HashMap::new();
+    for entry in wallet_entries.iter().filter(|entry| {
+        entry.owner_kind == "character" && tracked_character_ids.contains(&entry.owner_id)
+    }) {
+        let Some(date) = entry.date else { continue };
+        let replace = latest_balances
+            .get(&entry.owner_id)
+            .is_none_or(|(latest_date, _)| date >= *latest_date);
+        if replace {
+            latest_balances.insert(entry.owner_id, (date, entry.balance_isk));
+        }
+    }
+    totals.character_cash_isk = latest_balances
+        .values()
+        .map(|(_, balance)| *balance)
+        .sum();
+    totals.character_net_worth_isk = totals
+        .character_assets_isk
+        .saturating_add(totals.character_cash_isk)
+        .saturating_sub(CHARACTER_WALLET_RESERVE_ISK);
+    totals
+}
+
+fn asset_has_ancestor_flag(
+    asset: &crate::models::AssetRecord,
+    flag: &str,
+    by_owner_item: &std::collections::HashMap<
+        (String, u64, i64),
+        &crate::models::AssetRecord,
+    >,
+) -> bool {
+    let mut current = asset;
+    let mut visited = HashSet::new();
+    for _ in 0..100 {
+        if !visited.insert(current.item_id) {
+            return false;
+        }
+        if current.location_flag.eq_ignore_ascii_case(flag) {
+            return true;
+        }
+        let Some(parent_id) = current.parent_item_id else { return false };
+        let key = (current.owner_kind.clone(), current.owner_id, parent_id);
+        let Some(parent) = by_owner_item.get(&key) else { return false };
+        current = *parent;
+    }
+    false
+}
+
 pub fn corporation_telemetry_quantity(
     assets: &[crate::models::AssetRecord],
     corporation_id: u64,
@@ -410,6 +512,40 @@ mod tests {
     }
 
 
+
+
+    #[test]
+    fn portfolio_summary_uses_corp_hangar_six_and_character_cash_reserve() {
+        use crate::models::{AssetRecord, MarketPrice, WalletEntry};
+        let assets = vec![
+            AssetRecord {
+                item_id: 1, owner_id: 10, owner_kind: "character".into(), type_id: 34,
+                quantity: 100, ..AssetRecord::default()
+            },
+            AssetRecord {
+                item_id: 2, owner_id: 20, owner_kind: "corporation".into(), type_id: 34,
+                quantity: 50, location_flag: "CorpSAG6".into(), ..AssetRecord::default()
+            },
+            AssetRecord {
+                item_id: 3, owner_id: 20, owner_kind: "corporation".into(), type_id: 34,
+                quantity: 500, location_flag: "CorpSAG3".into(), ..AssetRecord::default()
+            },
+        ];
+        let prices = vec![MarketPrice {
+            type_id: 34, buy_price_isk: Some(5.0), region_id: Some(10_000_002),
+            ..MarketPrice::default()
+        }];
+        let date = Utc.with_ymd_and_hms(2026, 12, 18, 12, 0, 0).unwrap();
+        let wallets = vec![WalletEntry {
+            owner_id: 10, owner_kind: "character".into(), date: Some(date),
+            balance_isk: 100_000_000, ..WalletEntry::default()
+        }];
+        let totals = calculate_portfolio_totals(&assets, &prices, &wallets, &[10], Some(20));
+        assert_eq!(totals.character_assets_isk, 500);
+        assert_eq!(totals.corporation_hangar6_assets_isk, 250);
+        assert_eq!(totals.character_cash_isk, 100_000_000);
+        assert_eq!(totals.character_net_worth_isk, 10_000_500);
+    }
 
     #[test]
     fn ship_performance_aggregates_hours_and_isk_per_hour() {
