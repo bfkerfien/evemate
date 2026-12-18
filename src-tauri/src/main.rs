@@ -7,6 +7,7 @@ use evemate::AppStorage;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let storage = AppStorage::open_default()
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -21,6 +22,8 @@ fn main() {
             commands::get_corporation,
             commands::get_settings,
             commands::get_worker_states,
+            commands::connect_character,
+            commands::connect_corporation,
             commands::save_characters,
             commands::save_corporation,
             commands::save_settings,
