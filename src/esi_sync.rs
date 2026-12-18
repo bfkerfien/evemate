@@ -1,0 +1,361 @@
+use chrono::{DateTime, Utc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
+use thiserror::Error;
+use tokio::time::{interval, MissedTickBehavior};
+
+use crate::{
+    AssetRecord, AppSettings, AppStorage, CorporationRecord, EsiAuthError, EsiClient, EsiError,
+    EsiOAuthClient, EsiTokenSet, EsiTokenVault, MarketPrice, WorkerState,
+    EsiWalletJournalEntry, WalletEntry,
+};
+
+#[derive(Debug, Error)]
+pub enum SyncError {
+    #[error("storage error: {0}")]
+    Storage(#[from] crate::StorageError),
+    #[error("ESI request error: {0}")]
+    Esi(#[from] EsiError),
+    #[error("EVE SSO authentication error: {0}")]
+    Auth(#[from] EsiAuthError),
+    #[error("EVE SSO client ID is not configured")]
+    MissingClientId,
+    #[error("no corporation has been configured")]
+    MissingCorporation,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SyncSummary {
+    pub character_wallet_entries: usize,
+    pub corporation_wallet_entries: usize,
+    pub character_assets: usize,
+    pub corporation_assets: usize,
+}
+
+pub struct EsiSyncService {
+    storage: Arc<AppStorage>,
+    oauth: EsiOAuthClient,
+}
+
+impl EsiSyncService {
+    pub fn new(storage: Arc<AppStorage>) -> Result<Self, EsiAuthError> {
+        Ok(Self {
+            storage,
+            oauth: EsiOAuthClient::new()?,
+        })
+    }
+
+    pub async fn sync_finance_and_assets_once(&self) -> Result<SyncSummary, SyncError> {
+        let settings: AppSettings = self.storage.read("settings.json")?;
+        let client_id = settings.esi_client_id.as_deref().ok_or(SyncError::MissingClientId)?;
+        let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
+        let corporation: Option<CorporationRecord> = self.storage.read("corporation.json")?;
+        let mut wallet_entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
+        let mut assets: Vec<AssetRecord> = self.storage.read("assets.json")?;
+        let mut summary = SyncSummary::default();
+
+        for character in characters.iter().filter(|character| character.enabled) {
+            let tokens = self
+                .usable_token("character", character.character_id, client_id)
+                .await?;
+            let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
+            let last_id = newest_source_id(
+                &wallet_entries,
+                character.character_id,
+                "character",
+                "journal",
+            );
+            let journal = esi
+                .character_wallet_journal_since(character.character_id, last_id)
+                .await?;
+            let mapped = EsiClient::map_wallet_journal(
+                &journal,
+                character.character_id,
+                "character",
+                "journal",
+                None,
+            );
+            summary.character_wallet_entries += mapped.len();
+            merge_wallet_entries(&mut wallet_entries, mapped);
+
+            let remote_assets = esi.character_assets(character.character_id).await?;
+            let mapped_assets = EsiClient::map_assets(
+                &remote_assets,
+                character.character_id,
+                "character",
+                Utc::now(),
+            );
+            summary.character_assets += mapped_assets.len();
+            replace_owner_assets(
+                &mut assets,
+                character.character_id,
+                "character",
+                mapped_assets,
+            );
+        }
+
+        if let Some(corporation) = corporation {
+            if corporation.corporation_id > 0 {
+                let tokens = self
+                    .usable_token("corporation", corporation.corporation_id, client_id)
+                    .await?;
+                let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
+                let last_id = newest_source_id(
+                    &wallet_entries,
+                    corporation.corporation_id,
+                    "corporation",
+                    "journal_division_1",
+                );
+                let journal = esi
+                    .corporation_wallet_journal_since(
+                        corporation.corporation_id,
+                        1,
+                        last_id,
+                    )
+                    .await?;
+                let mapped = EsiClient::map_wallet_journal(
+                    &journal,
+                    corporation.corporation_id,
+                    "corporation",
+                    "journal_division_1",
+                    Some(1),
+                );
+                summary.corporation_wallet_entries += mapped.len();
+                merge_wallet_entries(&mut wallet_entries, mapped);
+
+                let remote_assets = esi.corporation_assets(corporation.corporation_id).await?;
+                let mapped_assets = EsiClient::map_assets(
+                    &remote_assets,
+                    corporation.corporation_id,
+                    "corporation",
+                    Utc::now(),
+                );
+                summary.corporation_assets = mapped_assets.len();
+                replace_owner_assets(
+                    &mut assets,
+                    corporation.corporation_id,
+                    "corporation",
+                    mapped_assets,
+                );
+            }
+        }
+
+        self.storage.write("wallet_entries.json", &wallet_entries)?;
+        self.storage.write("assets.json", &assets)?;
+        record_worker_state(
+            &self.storage,
+            "finance_and_assets",
+            Utc::now(),
+            None,
+        )?;
+        Ok(summary)
+    }
+
+    pub async fn refresh_market_prices_once(&self) -> Result<usize, SyncError> {
+        let settings: AppSettings = self.storage.read("settings.json")?;
+        let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
+        let assets: Vec<AssetRecord> = self.storage.read("assets.json")?;
+        let mut prices: Vec<MarketPrice> = self.storage.read("market_prices.json")?;
+        let client_id = settings.esi_client_id.as_deref().ok_or(SyncError::MissingClientId)?;
+
+        let owner = characters.iter().find(|character| character.enabled);
+        let owner = owner.ok_or(SyncError::MissingCorporation)?;
+        let tokens = self
+            .usable_token("character", owner.character_id, client_id)
+            .await?;
+        let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
+
+        let mut type_ids: Vec<u32> = assets.iter().map(|asset| asset.type_id).collect();
+        type_ids.push(settings.telemetry_type_id);
+        type_ids.sort_unstable();
+        type_ids.dedup();
+
+        let mut refreshed = 0;
+        for type_id in type_ids {
+            let quote = esi.jita_market_quote(type_id).await?;
+            let type_name = assets
+                .iter()
+                .find(|asset| asset.type_id == type_id)
+                .map(|asset| asset.type_name.clone())
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| format!("Type {type_id}"));
+
+            let price = MarketPrice {
+                type_id,
+                type_name,
+                buy_price_isk: quote.best_buy_isk,
+                sell_price_isk: quote.best_sell_isk,
+                region_id: Some(quote.region_id),
+                updated_at: Some(quote.fetched_at),
+            };
+
+            if let Some(existing) = prices.iter_mut().find(|item| item.type_id == type_id && item.region_id == Some(quote.region_id)) {
+                *existing = price;
+            } else {
+                prices.push(price);
+            }
+            refreshed += 1;
+        }
+
+        self.storage.write("market_prices.json", &prices)?;
+        record_worker_state(&self.storage, "market_prices", Utc::now(), None)?;
+        Ok(refreshed)
+    }
+
+    async fn usable_token(
+        &self,
+        owner_kind: &str,
+        owner_id: u64,
+        client_id: &str,
+    ) -> Result<EsiTokenSet, SyncError> {
+        let token = EsiTokenVault::load(owner_kind, owner_id)?;
+        if token.is_expired_or_near_expiry() {
+            let refreshed = self.oauth.refresh(client_id, &token.refresh_token).await?;
+            EsiTokenVault::store(owner_kind, owner_id, &refreshed)?;
+            Ok(refreshed)
+        } else {
+            Ok(token)
+        }
+    }
+
+    pub async fn run_background_workers(self: Arc<Self>) {
+        let finance_worker = {
+            let service = Arc::clone(&self);
+            tokio::spawn(async move {
+                let mut timer = interval(Duration::from_secs(15 * 60));
+                timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+                loop {
+                    timer.tick().await;
+                    if let Err(error) = service.sync_finance_and_assets_once().await {
+                        let _ = record_worker_state(
+                            &service.storage,
+                            "finance_and_assets",
+                            Utc::now(),
+                            Some(error.to_string()),
+                        );
+                    }
+                }
+            })
+        };
+
+        let market_worker = {
+            let service = Arc::clone(&self);
+            tokio::spawn(async move {
+                let mut timer = interval(Duration::from_secs(5 * 60));
+                timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+                loop {
+                    timer.tick().await;
+                    if let Err(error) = service.refresh_market_prices_once().await {
+                        let _ = record_worker_state(
+                            &service.storage,
+                            "market_prices",
+                            Utc::now(),
+                            Some(error.to_string()),
+                        );
+                    }
+                }
+            })
+        };
+
+        let _ = tokio::join!(finance_worker, market_worker);
+    }
+}
+
+fn newest_source_id(
+    entries: &[WalletEntry],
+    owner_id: u64,
+    owner_kind: &str,
+    source_type: &str,
+) -> Option<u64> {
+    entries
+        .iter()
+        .filter(|entry| {
+            entry.owner_id == owner_id
+                && entry.owner_kind == owner_kind
+                && entry.source_type == source_type
+        })
+        .filter_map(|entry| entry.source_id.as_deref()?.parse::<u64>().ok())
+        .max()
+}
+
+fn merge_wallet_entries(existing: &mut Vec<WalletEntry>, incoming: Vec<WalletEntry>) {
+    let mut by_id: HashMap<String, usize> = existing
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| (entry.id.clone(), index))
+        .collect();
+
+    for entry in incoming {
+        if let Some(index) = by_id.get(&entry.id).copied() {
+            existing[index] = entry;
+        } else {
+            let index = existing.len();
+            by_id.insert(entry.id.clone(), index);
+            existing.push(entry);
+        }
+    }
+
+    existing.sort_by(|left, right| left.date.cmp(&right.date));
+}
+
+fn replace_owner_assets(
+    existing: &mut Vec<AssetRecord>,
+    owner_id: u64,
+    owner_kind: &str,
+    incoming: Vec<AssetRecord>,
+) {
+    existing.retain(|asset| asset.owner_id != owner_id || asset.owner_kind != owner_kind);
+    existing.extend(incoming);
+}
+
+fn record_worker_state(
+    storage: &AppStorage,
+    worker_name: &str,
+    at: DateTime<Utc>,
+    error: Option<String>,
+) -> Result<(), crate::StorageError> {
+    let mut states: Vec<WorkerState> = storage.read("worker_state.json")?;
+    if let Some(state) = states.iter_mut().find(|state| state.worker_name == worker_name) {
+        if error.is_none() {
+            state.last_success_at = Some(at);
+        }
+        state.last_error = error;
+    } else {
+        states.push(WorkerState {
+            worker_name: worker_name.to_string(),
+            last_success_at: if error.is_none() { Some(at) } else { None },
+            last_cursor: None,
+            last_error: error,
+        });
+    }
+    storage.write("worker_state.json", &states)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wallet_merge_is_idempotent() {
+        let mut current = vec![WalletEntry {
+            id: "c:1:j:10".into(),
+            source_id: Some("10".into()),
+            ..WalletEntry::default()
+        }];
+        let incoming = vec![
+            WalletEntry {
+                id: "c:1:j:10".into(),
+                amount_isk: 100,
+                ..WalletEntry::default()
+            },
+            WalletEntry {
+                id: "c:1:j:11".into(),
+                amount_isk: 200,
+                ..WalletEntry::default()
+            },
+        ];
+
+        merge_wallet_entries(&mut current, incoming);
+        assert_eq!(current.len(), 2);
+        assert_eq!(current[0].amount_isk, 100);
+    }
+}
