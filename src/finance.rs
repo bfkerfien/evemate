@@ -277,7 +277,7 @@ pub fn calculate_session_totals(
 
     let ticks_isk = i64::from(payout_count) * CORPORATE_PAYOUT_ISK;
     let telemetry_value = i64::from(session.telemetry_units) * TELEMETRY_UNIT_VALUE_ISK;
-    let duration = (stop.clone() - start.clone()).num_seconds().max(1);
+    let duration = (*stop - *start).num_seconds().max(1);
     let net = ticks_isk + telemetry_value - character_expenses;
     let hourly = ((net as f64) * 3600.0 / duration as f64).round() as i64;
 
