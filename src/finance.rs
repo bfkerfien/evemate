@@ -104,7 +104,7 @@ pub fn calculate_ship_performance(sessions: &[IskHourSession]) -> Vec<ShipPerfor
             }
         })
         .collect();
-    result.sort_by(|left, right| right.average_isk_per_hour.cmp(&left.average_isk_per_hour));
+    result.sort_by_key(|item| std::cmp::Reverse(item.average_isk_per_hour));
     result
 }
 
@@ -360,7 +360,7 @@ pub fn calculate_period_totals(
     for entry in entries {
         let Some(occurred_at) = entry.date.as_ref() else { continue };
         if *occurred_at < period_start
-            || entry.owner_kind.trim().eq_ignore_ascii_case("character") == false
+            || !entry.owner_kind.trim().eq_ignore_ascii_case("character")
             || entry.amount_isk >= 0
             || !entry.is_operational_expense
             || entry.reference_type.trim().eq_ignore_ascii_case("corporation_tax")
