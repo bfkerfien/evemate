@@ -305,6 +305,9 @@ impl EsiSyncService {
         let token = EsiTokenVault::load(owner_kind, owner_id)?;
         if token.is_expired_or_near_expiry() {
             let refreshed = self.oauth.refresh(client_id, &token.refresh_token).await?;
+            self.oauth
+                .verify_access_token(&refreshed.access_token, client_id)
+                .await?;
             EsiTokenVault::store(owner_kind, owner_id, &refreshed)?;
             Ok(refreshed)
         } else {
