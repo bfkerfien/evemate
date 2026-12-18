@@ -10,6 +10,7 @@ use thiserror::Error;
 use url::Url;
 
 const AUTHORIZE_URL: &str = "https://login.eveonline.com/v2/oauth/authorize";
+const METADATA_URL: &str = "https://login.eveonline.com/.well-known/oauth-authorization-server";
 const TOKEN_URL: &str = "https://login.eveonline.com/v2/oauth/token";
 const KEYRING_SERVICE: &str = "com.evemate.esi";
 
@@ -21,6 +22,8 @@ pub enum EsiAuthError {
     Credential(#[from] keyring::Error),
     #[error("local callback I/O error: {0}")]
     Io(#[from] io::Error),
+    #[error("JWT validation error: {0}")]
+    Jwt(#[from] jsonwebtoken::errors::Error),
     #[error("token data could not be serialized: {0}")]
     Json(#[from] serde_json::Error),
     #[error("invalid OAuth response: {0}")]
@@ -162,6 +165,11 @@ async fn respond_to_callback(stream: &mut TcpStream, status: u16, message: &str)
 }
 
 #[derive(Debug, Deserialize)]
+struct OAuthServerMetadata {
+    jwks_uri: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct TokenResponse {
     access_token: String,
     refresh_token: String,
@@ -260,28 +268,49 @@ impl EsiOAuthClient {
         self.parse_token_response(response).await
     }
 
-    /// Decode the JWT returned directly by EVE SSO v2. The deprecated
-    /// /oauth/verify endpoint is intentionally not used.
-    pub fn decode_access_token(
+    /// Validate the EVE SSO v2 JWT signature and application audience using
+    /// the JWKS URI published by the SSO metadata endpoint.
+    pub async fn verify_access_token(
+        &self,
         access_token: &str,
         expected_client_id: &str,
     ) -> Result<EsiTokenIdentity, EsiAuthError> {
-        let mut parts = access_token.split('.');
-        let _header = parts.next();
-        let payload = parts.next().ok_or_else(|| {
-            EsiAuthError::InvalidResponse("EVE SSO access token is not a JWT".into())
-        })?;
-        let _signature = parts.next().ok_or_else(|| {
-            EsiAuthError::InvalidResponse("EVE SSO access token is missing its signature".into())
-        })?;
-        let payload_bytes = URL_SAFE_NO_PAD
-            .decode(payload)
-            .map_err(|error| EsiAuthError::InvalidResponse(error.to_string()))?;
-        let claims: JwtClaims = serde_json::from_slice(&payload_bytes)?;
+        use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
 
-        if claims.exp <= Utc::now().timestamp() {
-            return Err(EsiAuthError::InvalidResponse("EVE SSO access token is expired".into()));
+        let header = decode_header(access_token)?;
+        if header.alg != Algorithm::RS256 {
+            return Err(EsiAuthError::InvalidResponse("unexpected EVE SSO JWT signing algorithm".into()));
         }
+        let kid = header.kid.ok_or_else(|| {
+            EsiAuthError::InvalidResponse("EVE SSO JWT header is missing its key ID".into())
+        })?;
+
+        let metadata: OAuthServerMetadata = self
+            .http
+            .get(METADATA_URL)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let jwks: jsonwebtoken::jwk::JwkSet = self
+            .http
+            .get(metadata.jwks_uri)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        let jwk = jwks.find(&kid).ok_or_else(|| {
+            EsiAuthError::InvalidResponse("EVE SSO signing key was not found in JWKS".into())
+        })?;
+        let key = DecodingKey::from_jwk(jwk)?;
+        let mut validation = Validation::new(Algorithm::RS256);
+        validation.set_audience(&[expected_client_id, "EVE Online"]);
+        validation.set_issuer(&["login.eveonline.com"]);
+        let token = decode::<JwtClaims>(access_token, &key, &validation)?;
+        let claims = token.claims;
+
         if claims.authorized_party != expected_client_id
             || !claims.aud.contains(expected_client_id)
             || !claims.aud.contains("EVE Online")
@@ -290,7 +319,6 @@ impl EsiOAuthClient {
                 "EVE SSO token audience does not match this EVE Mate application".into(),
             ));
         }
-
         let character_id = claims
             .sub
             .strip_prefix("CHARACTER:EVE:")
