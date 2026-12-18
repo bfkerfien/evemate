@@ -267,7 +267,10 @@ async fn authenticate_with_eve_sso(
     app.opener()
         .open_url(request.authorization_url.as_str(), None::<&str>)
         .map_err(err)?;
-    let (code, returned_state) = listener.receive().await.map_err(err)?;
+    let (code, returned_state) = tokio::time::timeout(std::time::Duration::from_secs(300), listener.receive())
+        .await
+        .map_err(|_| "EVE SSO authorization timed out after five minutes.".to_string())?
+        .map_err(err)?;
     EsiOAuthClient::verify_state(&request, &returned_state).map_err(err)?;
 
     let oauth = EsiOAuthClient::new().map_err(err)?;
