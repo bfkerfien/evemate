@@ -1,4 +1,5 @@
 use chrono::{DateTime, Duration, Utc};
+use serde::Serialize;
 
 use crate::models::{IskHourSession, WalletEntry};
 
@@ -10,7 +11,7 @@ pub const CORPORATE_PAYOUT_ISK: i64 = 9_000_000;
 pub const RECONCILIATION_INTERVAL_MINUTES: i64 = 15;
 pub const RECONCILIATION_WINDOW_MINUTES: i64 = 90;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct SessionTotals {
     pub corp_ticks_count: u32,
     pub corp_ticks_isk: i64,
@@ -21,7 +22,7 @@ pub struct SessionTotals {
     pub isk_per_hour: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct PeriodTotals {
     pub telemetry_added: u64,
     pub sites_completed: u64,
@@ -31,7 +32,7 @@ pub struct PeriodTotals {
 }
 
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AssetValuationLine {
     pub owner_id: u64,
     pub owner_kind: String,
@@ -44,7 +45,7 @@ pub struct AssetValuationLine {
     pub location_name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
 pub struct PochvenAssetTotals {
     pub character_assets_isk: i64,
     pub corporation_assets_isk: i64,
