@@ -5,7 +5,7 @@ use tokio::time::{interval, MissedTickBehavior};
 
 use crate::{
     AssetRecord, AppSettings, AppStorage, CorporationRecord, EsiAuthError, EsiClient, EsiError,
-    EsiOAuthClient, EsiTokenSet, EsiTokenVault, MarketPrice, WorkerState,
+    EsiOAuthClient, EsiTokenSet, EsiTokenVault, FinanceService, MarketPrice, WorkerState,
     WalletEntry,
 };
 
@@ -290,7 +290,28 @@ impl EsiSyncService {
             })
         };
 
-        let _ = tokio::join!(finance_worker, market_worker);
+        let reconciliation_worker = {
+            let service = Arc::clone(&self);
+            tokio::spawn(async move {
+                let mut timer = interval(Duration::from_secs(15 * 60));
+                timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+                loop {
+                    timer.tick().await;
+                    if let Err(error) = FinanceService::new(&service.storage)
+                        .reconcile_due_sessions(Utc::now())
+                    {
+                        let _ = record_worker_state(
+                            &service.storage,
+                            "isk_hour_reconciliation",
+                            Utc::now(),
+                            Some(error.to_string()),
+                        );
+                    }
+                }
+            })
+        };
+
+        let _ = tokio::join!(finance_worker, market_worker, reconciliation_worker);
     }
 }
 
