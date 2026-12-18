@@ -49,12 +49,16 @@ pub struct CorporationRecord {
 pub struct WalletEntry {
     pub id: String,
     pub owner_id: u64,
+    pub owner_kind: String,
+    pub source_type: String,
+    pub wallet_division: Option<u8>,
     pub date: Option<DateTime<Utc>>,
     pub amount_isk: i64,
     pub balance_isk: i64,
     pub reference_type: String,
     pub description: String,
-    pub source_id: Option<i64>,
+    pub is_operational_expense: bool,
+    pub source_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -110,6 +114,8 @@ pub struct IskHourSession {
     pub isk_per_hour: f64,
     pub reconciled_at: Option<DateTime<Utc>>,
     pub reconciliation_complete: bool,
+    pub next_reconciliation_at: Option<DateTime<Utc>>,
+    pub reconciliation_deadline: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
