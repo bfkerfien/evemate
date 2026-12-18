@@ -460,7 +460,9 @@ mod tests {
         assert!(reconciliation_due(&session, stopped + Duration::minutes(15)));
         schedule_next_reconciliation(&mut session, stopped + Duration::minutes(15));
         assert_eq!(session.next_reconciliation_at, Some(stopped + Duration::minutes(30)));
-        schedule_next_reconciliation(&mut session, stopped + Duration::minutes(75));
+        assert_eq!(session.next_reconciliation_at, Some(stopped + Duration::minutes(90)));
+        assert!(reconciliation_due(&session, stopped + Duration::minutes(90)));
+        schedule_next_reconciliation(&mut session, stopped + Duration::minutes(90));
         assert_eq!(session.next_reconciliation_at, None);
         assert!(session.reconciliation_complete);
     }
