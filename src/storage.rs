@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::models::{
     AppSettings, AssetRecord, CharacterRecord, CorporationRecord, IskHourSession, MarketPrice,
-    SiteEvent, WalletEntry, WorkerState,
+    SiteEvent, TypeMetadata, WalletEntry, WorkerState,
 };
 
 #[derive(Debug, Error)]
@@ -49,6 +49,7 @@ impl AppStorage {
         store.initialize_file("site_events.json", &Vec::<SiteEvent>::new())?;
         store.initialize_file("assets.json", &Vec::<AssetRecord>::new())?;
         store.initialize_file("market_prices.json", &Vec::<MarketPrice>::new())?;
+        store.initialize_file("type_names.json", &Vec::<TypeMetadata>::new())?;
         store.initialize_file("isk_hour_sessions.json", &Vec::<IskHourSession>::new())?;
         store.initialize_file("worker_state.json", &Vec::<WorkerState>::new())?;
 
