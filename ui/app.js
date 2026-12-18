@@ -118,6 +118,10 @@ async function refreshAll(){
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
 $("refresh-button").addEventListener("click",refreshAll);
 $("sync-button").addEventListener("click",syncNow);
+$("market-refresh-button").addEventListener("click",async()=>{
+  try{$("market-refresh-button").disabled=true;notice(await invoke("refresh_market_prices"));await loadDashboard();}
+  catch(e){notice(String(e),true)}finally{$("market-refresh-button").disabled=false}
+});
 $("save-settings").addEventListener("click",()=>saveSettings().catch(e=>notice(String(e),true)));
 $("save-characters").addEventListener("click",()=>saveCharacters().catch(e=>notice(String(e),true)));
 $("character-fields").addEventListener("click",async(event)=>{
