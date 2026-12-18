@@ -83,10 +83,6 @@ async function loadSettings(){
   $("corp-id").value=corporation?.corporation_id||"";
   $("corp-name").value=corporation?.name||"";
   $("corp-director-id").value="";
-  $("telemetry-type-id").value=settings.telemetry_type_id;
-  $("telemetry-unit-value").value=settings.telemetry_unit_value_isk;
-  $("telemetry-per-site").value=settings.telemetry_units_per_site;
-  $("market-refresh").value=settings.market_refresh_seconds;
   const names=["Ipowimo","Turaneau's Ghost","Miela Morgan"];
   $("character-fields").innerHTML=names.map((name,i)=>{
     const c=characters[i]||{character_id:0,name,enabled:true};
@@ -96,10 +92,6 @@ async function loadSettings(){
 async function saveSettings(){
   settings.esi_client_id=$("esi-client-id").value.trim()||null;
   settings.esi_user_agent=$("esi-user-agent").value.trim();
-  settings.telemetry_type_id=Number($("telemetry-type-id").value);
-  settings.telemetry_unit_value_isk=Number($("telemetry-unit-value").value);
-  settings.telemetry_units_per_site=Number($("telemetry-per-site").value);
-  settings.market_refresh_seconds=Number($("market-refresh").value);
   await invoke("save_settings",{settings});
   notice("Settings saved locally.");
 }
