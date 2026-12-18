@@ -49,6 +49,18 @@ pub struct EsiAsset {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct EsiStationInfo {
+    pub name: String,
+    pub system_id: u64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct EsiSystemInfo {
+    pub name: String,
+    pub region_id: u64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct EsiMarketOrder {
     pub order_id: u64,
     pub type_id: u32,
@@ -169,6 +181,14 @@ impl EsiClient {
     ) -> Result<Vec<EsiAsset>, EsiError> {
         self.get_pages(&format!("/corporations/{corporation_id}/assets/"), &[])
             .await
+    }
+
+    pub async fn universe_station_info(&self, station_id: u64) -> Result<EsiStationInfo, EsiError> {
+        self.get_one(&format!("/universe/stations/{station_id}/")).await
+    }
+
+    pub async fn universe_system_info(&self, system_id: u64) -> Result<EsiSystemInfo, EsiError> {
+        self.get_one(&format!("/universe/systems/{system_id}/")).await
     }
 
     pub async fn jita_market_quote(&self, type_id: u32) -> Result<MarketQuote, EsiError> {
@@ -301,6 +321,11 @@ impl EsiClient {
         }
 
         Err(EsiError::InvalidResponse("ESI journal pagination exceeded the safety limit".into()))
+    }
+
+    async fn get_one<T: DeserializeOwned>(&self, path: &str) -> Result<T, EsiError> {
+        let url = format!("{}{}", self.base_url, path);
+        Ok(self.http.get(url).send().await?.error_for_status()?.json().await?)
     }
 
     async fn get_pages<T: DeserializeOwned>(
