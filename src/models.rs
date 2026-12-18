@@ -81,10 +81,13 @@ pub struct SiteEvent {
 pub struct AssetRecord {
     pub item_id: i64,
     pub owner_id: u64,
+    pub owner_kind: String,
     pub type_id: u32,
     pub type_name: String,
     pub quantity: i64,
     pub location_id: i64,
+    pub parent_item_id: Option<i64>,
+    pub location_type: String,
     pub location_name: String,
     pub location_flag: String,
     pub volume_m3: f64,
