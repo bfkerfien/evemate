@@ -137,6 +137,15 @@ pub struct IskHourSession {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
+pub struct TypeMetadata {
+    pub type_id: u32,
+    pub name: String,
+    pub volume_m3: Option<f64>,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct WorkerState {
     pub worker_name: String,
     pub last_success_at: Option<DateTime<Utc>>,
