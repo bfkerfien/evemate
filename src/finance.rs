@@ -99,7 +99,7 @@ pub fn reconciliation_due(session: &IskHourSession, now: DateTime<Utc>) -> bool 
         return false;
     };
     !session.reconciliation_complete
-        && now >= next.clone()
+        && now >= *next
         && now <= stopped.clone() + Duration::minutes(RECONCILIATION_WINDOW_MINUTES)
 }
 
@@ -150,7 +150,7 @@ pub fn calculate_period_totals(
 
     for entry in entries {
         let Some(occurred_at) = entry.date.as_ref() else { continue };
-        if occurred_at < &period_start
+        if *occurred_at < period_start
             || entry.owner_kind.trim().eq_ignore_ascii_case("character") == false
             || entry.amount_isk >= 0
             || !entry.is_operational_expense
