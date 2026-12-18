@@ -390,6 +390,9 @@ fn identity_from_claims(
     claims: JwtClaims,
     expected_client_id: &str,
 ) -> Result<EsiTokenIdentity, EsiAuthError> {
+    if claims.exp <= Utc::now().timestamp() {
+        return Err(EsiAuthError::InvalidResponse("EVE SSO access token is expired".into()));
+    }
     if claims.authorized_party != expected_client_id
         || !claims.aud.contains(expected_client_id)
         || !claims.aud.contains("EVE Online")
