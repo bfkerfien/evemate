@@ -7,7 +7,7 @@ pub mod models;
 pub mod storage;
 
 pub use finance::*;
-pub use esi::{EsiAsset, EsiCharacterInfo, EsiClient, EsiError, EsiMarketOrder, EsiWalletJournalEntry, MarketQuote};
+pub use esi::{EsiAsset, EsiCharacterInfo, EsiClient, EsiError, EsiMarketOrder, EsiStationInfo, EsiStructureInfo, EsiSystemInfo, EsiTypeInfo, EsiWalletJournalEntry, MarketQuote};
 pub use esi_auth::{EsiAuthError, EsiOAuthClient, EsiTokenIdentity, EsiTokenSet, EsiTokenVault, LocalOAuthCallbackListener};
 pub use esi_sync::{EsiSyncService, SyncError, SyncSummary};
 pub use finance_service::{FinanceDashboard, FinanceService, FinanceServiceError};
