@@ -69,12 +69,18 @@ function renderAssets(){
   $("assets-table").innerHTML=a.lines.length?a.lines.map(x=>`<tr><td>${esc(x.owner_name||x.owner_kind)}</td><td>${esc(x.location_name)}</td><td>${esc(x.type_name)}</td><td class="number">${Number(x.quantity).toLocaleString()}</td><td class="number">${esc(isk(x.unit_price_isk))}</td><td class="number positive">${esc(isk(x.total_value_isk))}</td></tr>`).join(""):'<tr><td colspan="6" class="muted">No qualifying Pochven assets have been synchronized or valued yet.</td></tr>';
 }
 async function loadSessions(){
-  sessions=await invoke("get_sessions");
+  const [sessionRows,performance]=await Promise.all([invoke("get_sessions"),invoke("get_ship_performance")]);
+  sessions=sessionRows;
   const active=sessions.find(s=>!s.stopped_at);
   $("session-state").textContent=active?"Session running":"No active session";
   $("start-session").disabled=!!active;
   $("stop-session").disabled=!active;
   $("sessions-table").innerHTML=sessions.length?sessions.map(s=>`<tr><td>${esc(date(s.started_at))}</td><td>${esc(date(s.stopped_at))}</td><td>${esc(s.ship_name)}</td><td class="number">${esc(isk(s.payout_isk))}</td><td class="number">${Number(s.telemetry_units||0).toLocaleString()}</td><td class="number">${esc(isk(s.expenses_isk))}</td><td class="number positive">${esc(isk(s.isk_per_hour))}</td></tr>`).join(""):'<tr><td colspan="7" class="muted">No sessions recorded.</td></tr>';
+  const max=Math.max(1,...performance.map(p=>Math.abs(Number(p.average_isk_per_hour||0))));
+  $("ship-performance").innerHTML=performance.length?performance.map(p=>{
+    const width=Math.max(0,Math.abs(Number(p.average_isk_per_hour||0))/max*100);
+    return `<div class="ship-performance-row"><strong>${esc(p.ship_name)}</strong><div class="ship-performance-track"><div class="ship-performance-bar" style="width:${width}%"></div></div><div class="ship-performance-value">${esc(isk(p.average_isk_per_hour))}<br><small>${Number(p.total_hours).toFixed(1)} hrs · ${p.session_count} sessions</small></div></div>`;
+  }).join(""):'<div class="muted">Complete an ISK/hour session to start building per-ship averages.</div>';
 }
 async function loadSettings(){
   [settings,characters,corporation]=await Promise.all([invoke("get_settings"),invoke("get_characters"),invoke("get_corporation")]);
