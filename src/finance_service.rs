@@ -34,6 +34,7 @@ pub struct FinanceDashboard {
     pub telemetry_quantity: u64,
     pub totals: PeriodTotals,
     pub assets: PochvenAssetTotals,
+    pub timer_days_remaining: i64,
 }
 
 pub struct FinanceService<'a> {
@@ -156,6 +157,7 @@ impl<'a> FinanceService<'a> {
                     .expect("valid first day of month"),
             );
             settings.telemetry_baseline_quantity = telemetry_quantity_now;
+            settings.timer_reset_at = Some(now);
             self.storage.write("settings.json", &settings)?;
         }
 
@@ -182,12 +184,16 @@ impl<'a> FinanceService<'a> {
             &tracked_ids,
             corporation.map(|record| record.corporation_id),
         );
+        let timer_reset = settings.timer_reset_at.unwrap_or(now);
+        let elapsed_days = (now.date_naive() - timer_reset.date_naive()).num_days().max(0);
+        let timer_days_remaining = (180 - elapsed_days).max(0);
 
         Ok(FinanceDashboard {
             period_start,
             telemetry_quantity: telemetry_quantity_now,
             totals,
             assets,
+            timer_days_remaining,
         })
     }
 }
