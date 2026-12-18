@@ -80,6 +80,7 @@ async function loadSettings(){
   $("esi-user-agent").value=settings.esi_user_agent||"";
   $("corp-id").value=corporation?.corporation_id||"";
   $("corp-name").value=corporation?.name||"";
+  $("corp-director-id").value="";
   $("telemetry-type-id").value=settings.telemetry_type_id;
   $("telemetry-unit-value").value=settings.telemetry_unit_value_isk;
   $("telemetry-per-site").value=settings.telemetry_units_per_site;
@@ -87,7 +88,7 @@ async function loadSettings(){
   const names=["Ipowimo","Turaneau's Ghost","Miela Morgan"];
   $("character-fields").innerHTML=names.map((name,i)=>{
     const c=characters[i]||{character_id:0,name,enabled:true};
-    return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(c.name||name)}"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in finance tracking</label></div>`;
+    return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(c.name||name)}"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in finance tracking</label><button class="button secondary" data-connect-char="${i}">Connect EVE SSO</button></div>`;
   }).join("");
 }
 async function saveSettings(){
@@ -125,6 +126,29 @@ $("refresh-button").addEventListener("click",refreshAll);
 $("sync-button").addEventListener("click",syncNow);
 $("save-settings").addEventListener("click",()=>saveSettings().catch(e=>notice(String(e),true)));
 $("save-characters").addEventListener("click",()=>saveCharacters().catch(e=>notice(String(e),true)));
+$("character-fields").addEventListener("click",async(event)=>{
+  const button=event.target.closest("[data-connect-char]");
+  if(!button)return;
+  const index=Number(button.dataset.connectChar);
+  const characterId=Number(document.querySelector(`[data-char-id="${index}"]`).value||0);
+  if(!characterId){notice("Enter the character ID first.",true);return;}
+  try{
+    button.disabled=true;notice("Opening EVE SSO. Log in as the matching character...");
+    const result=await invoke("connect_character",{characterId});
+    await loadSettings();notice(result);
+  }catch(e){notice(String(e),true)}finally{button.disabled=false}
+});
+$("connect-corp").addEventListener("click",async()=>{
+  try {
+    const directorCharacterId=Number($("corp-director-id").value||0);
+    if(!directorCharacterId) throw new Error("Enter the director character ID.");
+    $("connect-corp").disabled=true;
+    notice("Opening EVE SSO. Complete authorization in your browser...");
+    const result=await invoke("connect_corporation",{directorCharacterId});
+    notice(result);
+  } catch(e) { notice(String(e),true); }
+  finally { $("connect-corp").disabled=false; }
+});
 $("save-corp").addEventListener("click",async()=>{
   try{await invoke("save_corporation",{corporation:{corporation_id:Number($("corp-id").value),name:$("corp-name").value.trim()}});notice("Corporation saved.");}
   catch(e){notice(String(e),true)}
