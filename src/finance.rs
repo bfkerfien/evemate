@@ -293,9 +293,12 @@ pub fn calculate_session_totals(
 }
 
 pub fn apply_session_totals(session: &mut IskHourSession, totals: SessionTotals) {
+    session.corp_ticks_count = totals.corp_ticks_count;
     session.payout_isk = totals.corp_ticks_isk;
+    session.telemetry_value_isk = totals.telemetry_value_isk;
     session.expenses_isk = totals.character_expenses_isk;
     session.net_isk = totals.net_isk;
+    session.duration_seconds = totals.duration_seconds;
     session.isk_per_hour = totals.isk_per_hour as f64;
     session.reconciled_at = Some(Utc::now());
 }
