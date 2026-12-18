@@ -122,7 +122,7 @@ impl<'a> FinanceService<'a> {
             let deadline_passed = session
                 .reconciliation_deadline
                 .as_ref()
-                .is_some_and(|deadline| now > deadline.clone());
+                .is_some_and(|deadline| now > *deadline);
 
             if deadline_passed {
                 session.reconciliation_complete = true;
