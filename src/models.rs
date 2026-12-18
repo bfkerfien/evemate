@@ -94,6 +94,9 @@ pub struct AssetRecord {
     pub location_type: String,
     pub location_name: String,
     pub location_flag: String,
+    pub root_location_id: Option<i64>,
+    pub root_location_name: String,
+    pub root_region_id: Option<u64>,
     pub volume_m3: f64,
     pub updated_at: Option<DateTime<Utc>>,
 }
