@@ -161,6 +161,10 @@ impl<'a> FinanceService<'a> {
             self.storage.write("settings.json", &settings)?;
         }
 
+        if settings.timer_reset_at.is_none() {
+            settings.timer_reset_at = Some(now);
+            self.storage.write("settings.json", &settings)?;
+        }
         let period_start = settings.finance_period_start_at.unwrap_or(now);
         let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
         let totals = calculate_period_totals(
