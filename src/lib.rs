@@ -1,3 +1,4 @@
+pub mod finance;
 pub mod models;
 pub mod storage;
 
