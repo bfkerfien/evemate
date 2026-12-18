@@ -43,6 +43,7 @@ fn main() {
             commands::get_wallet_entries,
             commands::get_site_events,
             commands::get_sessions,
+            commands::get_ship_performance,
             commands::get_characters,
             commands::get_corporation,
             commands::get_settings,
