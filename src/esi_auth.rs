@@ -381,6 +381,29 @@ impl EsiTokenVault {
 mod tests {
     use super::*;
 
+
+    #[test]
+    fn decodes_v2_jwt_identity_and_validates_application_audience() {
+        let payload = serde_json::json!({
+            "sub": "CHARACTER:EVE:123456",
+            "name": "Test Pilot",
+            "exp": Utc::now().timestamp() + 3600,
+            "azp": "eve-mate-client",
+            "aud": ["EVE Online", "eve-mate-client"],
+            "scp": ["esi-wallet.read_character_wallet.v1"]
+        });
+        let token = format!(
+            "header.{}.signature",
+            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap())
+        );
+        let identity =
+            EsiOAuthClient::decode_access_token(&token, "eve-mate-client").unwrap();
+        assert_eq!(identity.character_id, 123456);
+        assert_eq!(identity.character_name, "Test Pilot");
+        assert_eq!(identity.scopes, vec!["esi-wallet.read_character_wallet.v1"]);
+        assert!(EsiOAuthClient::decode_access_token(&token, "another-client").is_err());
+    }
+
     #[test]
     fn authorization_uses_pkce_and_state() {
         let request = EsiOAuthClient::begin_authorization(
