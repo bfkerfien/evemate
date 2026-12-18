@@ -1,0 +1,196 @@
+use chrono::{DateTime, Datelike, TimeZone, Utc};
+use thiserror::Error;
+use uuid::Uuid;
+
+use crate::{
+    calculate_period_totals, calculate_session_totals, reconciliation_due,
+    schedule_next_reconciliation, stop_session, AppSettings, AppStorage, CharacterRecord,
+    IskHourSession, PeriodTotals, SessionTotals, StorageError, WalletEntry,
+};
+
+#[derive(Debug, Error)]
+pub enum FinanceServiceError {
+    #[error("storage error: {0}")]
+    Storage(#[from] StorageError),
+    #[error("exactly three enabled finance characters are required; found {0}")]
+    CharacterCount(usize),
+    #[error("an ISK/hour session is already active")]
+    SessionAlreadyRunning,
+    #[error("no active ISK/hour session exists")]
+    NoActiveSession,
+    #[error("session not found: {0}")]
+    SessionNotFound(String),
+    #[error("invalid session state: {0}")]
+    InvalidSession(&'static str),
+}
+
+#[derive(Debug, Clone)]
+pub struct FinanceDashboard {
+    pub period_start: DateTime<Utc>,
+    pub telemetry_quantity: u64,
+    pub totals: PeriodTotals,
+}
+
+pub struct FinanceService<'a> {
+    storage: &'a AppStorage,
+}
+
+impl<'a> FinanceService<'a> {
+    pub fn new(storage: &'a AppStorage) -> Self {
+        Self { storage }
+    }
+
+    pub fn start_session(
+        &self,
+        ship_type_id: Option<u32>,
+        ship_name: impl Into<String>,
+        now: DateTime<Utc>,
+    ) -> Result<IskHourSession, FinanceServiceError> {
+        let characters: Vec<CharacterRecord> = self.storage.read("characters.json")?;
+        let active_ids: Vec<u64> = characters
+            .iter()
+            .filter(|character| character.enabled)
+            .map(|character| character.character_id)
+            .collect();
+
+        if active_ids.len() != 3 {
+            return Err(FinanceServiceError::CharacterCount(active_ids.len()));
+        }
+
+        let mut sessions: Vec<IskHourSession> = self.storage.read("isk_hour_sessions.json")?;
+        if sessions.iter().any(|session| session.stopped_at.is_none()) {
+            return Err(FinanceServiceError::SessionAlreadyRunning);
+        }
+
+        let session = IskHourSession {
+            id: Uuid::new_v4().to_string(),
+            character_ids: active_ids,
+            ship_type_id,
+            ship_name: ship_name.into(),
+            started_at: Some(now),
+            ..IskHourSession::default()
+        };
+        sessions.push(session.clone());
+        self.storage.write("isk_hour_sessions.json", &sessions)?;
+        Ok(session)
+    }
+
+    pub fn stop_active_session(
+        &self,
+        telemetry_units: u32,
+        now: DateTime<Utc>,
+    ) -> Result<(IskHourSession, SessionTotals), FinanceServiceError> {
+        let mut sessions: Vec<IskHourSession> = self.storage.read("isk_hour_sessions.json")?;
+        let session = sessions
+            .iter_mut()
+            .rev()
+            .find(|session| session.stopped_at.is_none())
+            .ok_or(FinanceServiceError::NoActiveSession)?;
+
+        stop_session(session, now, telemetry_units)
+            .map_err(FinanceServiceError::InvalidSession)?;
+        let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
+        let totals = calculate_session_totals(session, &entries);
+        crate::apply_session_totals(session, totals);
+        let stopped = session.clone();
+        self.storage.write("isk_hour_sessions.json", &sessions)?;
+        Ok((stopped, totals))
+    }
+
+    pub fn reconcile_due_sessions(
+        &self,
+        now: DateTime<Utc>,
+    ) -> Result<usize, FinanceServiceError> {
+        let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
+        let mut sessions: Vec<IskHourSession> = self.storage.read("isk_hour_sessions.json")?;
+        let mut changed = 0;
+
+        for session in sessions.iter_mut().filter(|session| session.stopped_at.is_some()) {
+            let deadline_passed = session
+                .reconciliation_deadline
+                .as_ref()
+                .is_some_and(|deadline| now > *deadline);
+
+            if deadline_passed {
+                session.reconciliation_complete = true;
+                session.next_reconciliation_at = None;
+                continue;
+            }
+
+            if reconciliation_due(session, now) {
+                let totals = calculate_session_totals(session, &entries);
+                crate::apply_session_totals(session, totals);
+                schedule_next_reconciliation(session, now);
+                changed += 1;
+            }
+        }
+
+        if changed > 0 || sessions.iter().any(|s| s.stopped_at.is_some() && s.reconciliation_complete) {
+            self.storage.write("isk_hour_sessions.json", &sessions)?;
+        }
+        Ok(changed)
+    }
+
+    pub fn dashboard(
+        &self,
+        telemetry_quantity_now: u64,
+        now: DateTime<Utc>,
+    ) -> Result<FinanceDashboard, FinanceServiceError> {
+        let mut settings: AppSettings = self.storage.read("settings.json")?;
+        if settings.finance_period_start_at.is_none() {
+            settings.finance_period_start_at = Some(
+                Utc.with_ymd_and_hms(now.year(), now.month(), 1, 0, 0, 0)
+                    .single()
+                    .expect("valid first day of month"),
+            );
+            settings.telemetry_baseline_quantity = telemetry_quantity_now;
+            self.storage.write("settings.json", &settings)?;
+        }
+
+        let period_start = settings.finance_period_start_at.unwrap_or(now);
+        let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
+        let totals = calculate_period_totals(
+            telemetry_quantity_now,
+            settings.telemetry_baseline_quantity,
+            &entries,
+            period_start,
+        );
+
+        Ok(FinanceDashboard {
+            period_start,
+            telemetry_quantity: telemetry_quantity_now,
+            totals,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+    use tempfile::tempdir;
+
+    #[test]
+    fn session_lifecycle_persists_to_json_files() {
+        let dir = tempdir().unwrap();
+        let storage = AppStorage::open(dir.path()).unwrap();
+        let characters = vec![
+            CharacterRecord { character_id: 11, name: "One".into(), enabled: true },
+            CharacterRecord { character_id: 22, name: "Two".into(), enabled: true },
+            CharacterRecord { character_id: 33, name: "Three".into(), enabled: true },
+        ];
+        storage.write("characters.json", &characters).unwrap();
+
+        let service = FinanceService::new(&storage);
+        let start = Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap();
+        let session = service.start_session(Some(587), "Rattlesnake", start).unwrap();
+        let (stopped, totals) = service
+            .stop_active_session(60, start + chrono::Duration::hours(1))
+            .unwrap();
+
+        assert_eq!(stopped.id, session.id);
+        assert_eq!(stopped.telemetry_units, 60);
+        assert_eq!(totals.telemetry_value_isk, 18_000_000);
+        assert!(stopped.next_reconciliation_at.is_some());
+    }
+}
