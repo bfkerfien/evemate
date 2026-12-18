@@ -14,6 +14,8 @@ pub struct AppSettings {
     pub market_refresh_seconds: u64,
     pub finance_period_start_at: Option<DateTime<Utc>>,
     pub telemetry_baseline_quantity: u64,
+    pub esi_client_id: Option<String>,
+    pub esi_user_agent: String,
 }
 
 impl Default for AppSettings {
@@ -29,6 +31,8 @@ impl Default for AppSettings {
             market_refresh_seconds: 300,
             finance_period_start_at: None,
             telemetry_baseline_quantity: 0,
+            esi_client_id: None,
+            esi_user_agent: "EVE Mate (configure contact details in Settings)".to_string(),
         }
     }
 }
