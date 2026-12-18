@@ -36,6 +36,7 @@ pub struct PeriodTotals {
 pub struct AssetValuationLine {
     pub owner_id: u64,
     pub owner_kind: String,
+    pub owner_name: String,
     pub item_id: i64,
     pub type_id: u32,
     pub type_name: String,
@@ -167,6 +168,7 @@ pub fn calculate_pochven_asset_totals(
         totals.lines.push(AssetValuationLine {
             owner_id: asset.owner_id,
             owner_kind: asset.owner_kind.clone(),
+            owner_name: asset.owner_name.clone(),
             item_id: asset.item_id,
             type_id: asset.type_id,
             type_name: asset.type_name.clone(),
