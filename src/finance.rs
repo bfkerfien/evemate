@@ -177,8 +177,7 @@ pub fn calculate_portfolio_totals(
     }
     totals.character_cash_isk = latest_balances
         .values()
-        .map(|(_, balance)| *balance)
-        .sum();
+        .fold(0_i64, |sum, (_, balance)| sum.saturating_add(*balance));
     totals.character_net_worth_isk = totals
         .character_assets_isk
         .saturating_add(totals.character_cash_isk)
@@ -194,6 +193,8 @@ fn asset_has_ancestor_flag(
         &crate::models::AssetRecord,
     >,
 ) -> bool {
+    use std::collections::HashSet;
+
     let mut current = asset;
     let mut visited = HashSet::new();
     for _ in 0..100 {
