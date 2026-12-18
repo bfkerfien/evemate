@@ -184,6 +184,7 @@ pub async fn connect_character(
     let scopes = [
         "esi-wallet.read_character_wallet.v1",
         "esi-assets.read_assets.v1",
+        "esi-universe.read_structures.v1",
     ];
     let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes).await?;
     if identity.character_id != character_id {
@@ -222,6 +223,7 @@ pub async fn connect_corporation(
     let scopes = [
         "esi-wallet.read_corporation_wallets.v1",
         "esi-assets.read_corporation_assets.v1",
+        "esi-universe.read_structures.v1",
     ];
     let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes).await?;
     if identity.character_id != director_character_id {
