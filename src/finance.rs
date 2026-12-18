@@ -99,7 +99,7 @@ pub fn reconciliation_due(session: &IskHourSession, now: DateTime<Utc>) -> bool 
         return false;
     };
     !session.reconciliation_complete
-        && now >= next
+        && now >= next.clone()
         && now <= stopped.clone() + Duration::minutes(RECONCILIATION_WINDOW_MINUTES)
 }
 
@@ -128,10 +128,10 @@ pub fn stop_session(
     if session.started_at.is_none() {
         return Err("session has no start timestamp");
     }
-    session.stopped_at = Some(stopped_at);
+    session.stopped_at = Some(stopped_at.clone());
     session.telemetry_units = telemetry_units;
     session.reconciliation_deadline =
-        Some(stopped_at + Duration::minutes(RECONCILIATION_WINDOW_MINUTES));
+        Some(stopped_at.clone() + Duration::minutes(RECONCILIATION_WINDOW_MINUTES));
     // Initial calculation is immediate; the first follow-up runs 15 minutes later.
     session.next_reconciliation_at =
         Some(stopped_at + Duration::minutes(RECONCILIATION_INTERVAL_MINUTES));
@@ -149,7 +149,7 @@ pub fn calculate_period_totals(
     let mut expenses = 0_i64;
 
     for entry in entries {
-        let Some(occurred_at) = entry.date else { continue };
+        let Some(occurred_at) = entry.date.as_ref() else { continue };
         if occurred_at < &period_start
             || entry.owner_kind.trim().eq_ignore_ascii_case("character") == false
             || entry.amount_isk >= 0
