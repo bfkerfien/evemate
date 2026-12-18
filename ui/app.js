@@ -53,8 +53,9 @@ async function loadDashboard() {
   $("worker-status").innerHTML=workers.length?workers.map(w=>`<div class="detail-row"><span>${esc(w.worker_name)}</span><strong>${w.last_error?'<span class="negative">Error</span>':esc(date(w.last_success_at))}</strong></div>`).join(""):'<div class="muted">No worker has completed a sync yet.</div>';
 }
 async function loadWallet(){
-  const rows=await invoke("get_wallet_entries");
+  const [rows,events]=await Promise.all([invoke("get_wallet_entries"),invoke("get_site_events")]);
   $("wallet-table").innerHTML=rows.length?rows.map(r=>`<tr><td>${esc(date(r.date))}</td><td>${esc(r.owner_kind)} #${esc(r.owner_id)}</td><td>${esc(r.reference_type)}</td><td>${esc(r.description)}</td><td class="number ${r.amount_isk<0?'negative':'positive'}">${esc(isk(r.amount_isk))}</td></tr>`).join(""):'<tr><td colspan="5" class="muted">No wallet journal records synchronized yet.</td></tr>';
+  $("site-events-table").innerHTML=events.length?events.map(e=>`<tr><td>${esc(date(e.occurred_at))}</td><td>${Number(e.site_count||0).toLocaleString()}</td><td>${Number(e.telemetry_units||0).toLocaleString()}</td><td class="number positive">${esc(isk(e.revenue_isk))}</td><td>${esc(e.notes)}</td></tr>`).join(""):'<tr><td colspan="5" class="muted">No site events recorded yet.</td></tr>';
 }
 function renderAssets(){
   if(!dashboard)return;
