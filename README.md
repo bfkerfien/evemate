@@ -64,7 +64,7 @@ cargo test --all-targets
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-To run or package the desktop application, generate the Windows icon first, install the Tauri CLI v2, then use the Tauri dev/build commands from the `src-tauri` project.
+To run or package the desktop application locally, generate the Windows icon first, install the Tauri CLI v2, then use the Tauri dev/build commands from the `src-tauri` project. To build installable MSI and NSIS packages in GitHub, open Actions and run **Build EVE Mate Windows Installer**; the installers are published as a downloadable workflow artifact. Pushing a `v*` tag also triggers the packaging workflow.
 
 ## Security
 
