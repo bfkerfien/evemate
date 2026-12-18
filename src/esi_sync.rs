@@ -312,6 +312,31 @@ impl EsiSyncService {
         }
     }
 
+
+    fn credentials_ready(&self) -> bool {
+        let Ok(settings) = self.storage.read::<AppSettings>("settings.json") else {
+            return false;
+        };
+        if settings.esi_client_id.as_deref().is_none_or(str::is_empty) {
+            return false;
+        }
+        let Ok(characters) = self.storage.read::<Vec<crate::CharacterRecord>>("characters.json") else {
+            return false;
+        };
+        let active: Vec<_> = characters.iter().filter(|character| character.enabled).collect();
+        if active.len() != 3
+            || !active.iter().all(|character| {
+                EsiTokenVault::load("character", character.character_id).is_ok()
+            })
+        {
+            return false;
+        }
+        let Ok(Some(corporation)) = self.storage.read::<Option<CorporationRecord>>("corporation.json") else {
+            return false;
+        };
+        EsiTokenVault::load("corporation", corporation.corporation_id).is_ok()
+    }
+
     pub async fn run_background_workers(self: Arc<Self>) {
         let finance_worker = {
             let service = Arc::clone(&self);
@@ -320,13 +345,15 @@ impl EsiSyncService {
                 timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
                 loop {
                     timer.tick().await;
-                    if let Err(error) = service.sync_finance_and_assets_once().await {
-                        let _ = record_worker_state(
-                            &service.storage,
-                            "finance_and_assets",
-                            Utc::now(),
-                            Some(error.to_string()),
-                        );
+                    if service.credentials_ready() {
+                        if let Err(error) = service.sync_finance_and_assets_once().await {
+                            let _ = record_worker_state(
+                                &service.storage,
+                                "finance_and_assets",
+                                Utc::now(),
+                                Some(error.to_string()),
+                            );
+                        }
                     }
                 }
             })
@@ -339,13 +366,15 @@ impl EsiSyncService {
                 timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
                 loop {
                     timer.tick().await;
-                    if let Err(error) = service.refresh_market_prices_once().await {
-                        let _ = record_worker_state(
-                            &service.storage,
-                            "market_prices",
-                            Utc::now(),
-                            Some(error.to_string()),
-                        );
+                    if service.credentials_ready() {
+                        if let Err(error) = service.refresh_market_prices_once().await {
+                            let _ = record_worker_state(
+                                &service.storage,
+                                "market_prices",
+                                Utc::now(),
+                                Some(error.to_string()),
+                            );
+                        }
                     }
                 }
             })
