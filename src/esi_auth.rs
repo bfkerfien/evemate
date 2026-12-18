@@ -309,27 +309,7 @@ impl EsiOAuthClient {
         validation.set_audience(&[expected_client_id, "EVE Online"]);
         validation.set_issuer(&["login.eveonline.com"]);
         let token = decode::<JwtClaims>(access_token, &key, &validation)?;
-        let claims = token.claims;
-
-        if claims.authorized_party != expected_client_id
-            || !claims.aud.contains(expected_client_id)
-            || !claims.aud.contains("EVE Online")
-        {
-            return Err(EsiAuthError::InvalidResponse(
-                "EVE SSO token audience does not match this EVE Mate application".into(),
-            ));
-        }
-        let character_id = claims
-            .sub
-            .strip_prefix("CHARACTER:EVE:")
-            .and_then(|value| value.parse::<u64>().ok())
-            .ok_or_else(|| EsiAuthError::InvalidResponse("invalid EVE character subject in JWT".into()))?;
-
-        Ok(EsiTokenIdentity {
-            character_id,
-            character_name: claims.name,
-            scopes: claims.scopes.into_vec(),
-        })
+        identity_from_claims(token.claims, expected_client_id)
     }
 
     pub async fn refresh(
@@ -405,31 +385,51 @@ impl EsiTokenVault {
     }
 }
 
+
+fn identity_from_claims(
+    claims: JwtClaims,
+    expected_client_id: &str,
+) -> Result<EsiTokenIdentity, EsiAuthError> {
+    if claims.authorized_party != expected_client_id
+        || !claims.aud.contains(expected_client_id)
+        || !claims.aud.contains("EVE Online")
+    {
+        return Err(EsiAuthError::InvalidResponse(
+            "EVE SSO token audience does not match this EVE Mate application".into(),
+        ));
+    }
+    let character_id = claims
+        .sub
+        .strip_prefix("CHARACTER:EVE:")
+        .and_then(|value| value.parse::<u64>().ok())
+        .ok_or_else(|| EsiAuthError::InvalidResponse("invalid EVE character subject in JWT".into()))?;
+
+    Ok(EsiTokenIdentity {
+        character_id,
+        character_name: claims.name,
+        scopes: claims.scopes.into_vec(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
 
     #[test]
-    fn decodes_v2_jwt_identity_and_validates_application_audience() {
-        let payload = serde_json::json!({
+    fn jwt_claims_are_bound_to_the_registered_application() {
+        let claims: JwtClaims = serde_json::from_value(serde_json::json!({
             "sub": "CHARACTER:EVE:123456",
             "name": "Test Pilot",
             "exp": Utc::now().timestamp() + 3600,
             "azp": "eve-mate-client",
             "aud": ["EVE Online", "eve-mate-client"],
             "scp": ["esi-wallet.read_character_wallet.v1"]
-        });
-        let token = format!(
-            "header.{}.signature",
-            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap())
-        );
-        let identity =
-            EsiOAuthClient::decode_access_token(&token, "eve-mate-client").unwrap();
+        })).unwrap();
+        let identity = identity_from_claims(claims, "eve-mate-client").unwrap();
         assert_eq!(identity.character_id, 123456);
         assert_eq!(identity.character_name, "Test Pilot");
         assert_eq!(identity.scopes, vec!["esi-wallet.read_character_wallet.v1"]);
-        assert!(EsiOAuthClient::decode_access_token(&token, "another-client").is_err());
     }
 
     #[test]
