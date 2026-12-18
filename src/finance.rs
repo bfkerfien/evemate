@@ -127,7 +127,7 @@ pub fn calculate_portfolio_totals(
     tracked_character_ids: &[u64],
     corporation_id: Option<u64>,
 ) -> PortfolioTotals {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
 
     let buy_prices: HashMap<u32, i64> = prices
         .iter()
