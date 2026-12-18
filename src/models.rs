@@ -88,6 +88,7 @@ pub struct AssetRecord {
     pub item_id: i64,
     pub owner_id: u64,
     pub owner_kind: String,
+    pub owner_name: String,
     pub type_id: u32,
     pub type_name: String,
     pub quantity: i64,
