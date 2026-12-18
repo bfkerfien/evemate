@@ -11,7 +11,6 @@ use url::Url;
 
 const AUTHORIZE_URL: &str = "https://login.eveonline.com/v2/oauth/authorize";
 const TOKEN_URL: &str = "https://login.eveonline.com/v2/oauth/token";
-const VERIFY_URL: &str = "https://login.eveonline.com/oauth/verify";
 const KEYRING_SERVICE: &str = "com.evemate.esi";
 
 #[derive(Debug, Error)]
@@ -52,14 +51,55 @@ impl EsiTokenSet {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct EsiTokenIdentity {
-    #[serde(rename = "CharacterID")]
     pub character_id: u64,
-    #[serde(rename = "CharacterName")]
     pub character_name: String,
-    #[serde(rename = "Scopes")]
     pub scopes: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct JwtClaims {
+    sub: String,
+    name: String,
+    exp: i64,
+    #[serde(rename = "azp")]
+    authorized_party: String,
+    aud: AudienceClaim,
+    #[serde(rename = "scp")]
+    scopes: ScopeClaim,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum AudienceClaim {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl AudienceClaim {
+    fn contains(&self, value: &str) -> bool {
+        match self {
+            Self::One(item) => item == value,
+            Self::Many(items) => items.iter().any(|item| item == value),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum ScopeClaim {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl ScopeClaim {
+    fn into_vec(self) -> Vec<String> {
+        match self {
+            Self::One(item) => item.split_whitespace().map(str::to_string).collect(),
+            Self::Many(items) => items,
+        }
+    }
 }
 
 pub struct LocalOAuthCallbackListener {
@@ -220,11 +260,48 @@ impl EsiOAuthClient {
         self.parse_token_response(response).await
     }
 
-    pub async fn verify_access_token(
-        &self,
+    /// Decode the JWT returned directly by EVE SSO v2. The deprecated
+    /// /oauth/verify endpoint is intentionally not used.
+    pub fn decode_access_token(
         access_token: &str,
+        expected_client_id: &str,
     ) -> Result<EsiTokenIdentity, EsiAuthError> {
-        Ok(self.http.get(VERIFY_URL).bearer_auth(access_token).send().await?.error_for_status()?.json().await?)
+        let mut parts = access_token.split('.');
+        let _header = parts.next();
+        let payload = parts.next().ok_or_else(|| {
+            EsiAuthError::InvalidResponse("EVE SSO access token is not a JWT".into())
+        })?;
+        let _signature = parts.next().ok_or_else(|| {
+            EsiAuthError::InvalidResponse("EVE SSO access token is missing its signature".into())
+        })?;
+        let payload_bytes = URL_SAFE_NO_PAD
+            .decode(payload)
+            .map_err(|error| EsiAuthError::InvalidResponse(error.to_string()))?;
+        let claims: JwtClaims = serde_json::from_slice(&payload_bytes)?;
+
+        if claims.exp <= Utc::now().timestamp() {
+            return Err(EsiAuthError::InvalidResponse("EVE SSO access token is expired".into()));
+        }
+        if claims.authorized_party != expected_client_id
+            || !claims.aud.contains(expected_client_id)
+            || !claims.aud.contains("EVE Online")
+        {
+            return Err(EsiAuthError::InvalidResponse(
+                "EVE SSO token audience does not match this EVE Mate application".into(),
+            ));
+        }
+
+        let character_id = claims
+            .sub
+            .strip_prefix("CHARACTER:EVE:")
+            .and_then(|value| value.parse::<u64>().ok())
+            .ok_or_else(|| EsiAuthError::InvalidResponse("invalid EVE character subject in JWT".into()))?;
+
+        Ok(EsiTokenIdentity {
+            character_id,
+            character_name: claims.name,
+            scopes: claims.scopes.into_vec(),
+        })
     }
 
     pub async fn refresh(
