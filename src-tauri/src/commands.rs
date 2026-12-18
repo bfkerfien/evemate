@@ -3,7 +3,7 @@ use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
     EsiTokenSet, EsiTokenVault, FinanceDashboard, FinanceService, IskHourSession,
-    LocalOAuthCallbackListener, SessionTotals, WalletEntry, WorkerState,
+    LocalOAuthCallbackListener, SessionTotals, SiteEvent, WalletEntry, WorkerState,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -34,6 +34,14 @@ pub fn get_wallet_entries(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<Wal
     entries.sort_by(|left, right| right.date.cmp(&left.date));
     entries.truncate(100);
     Ok(entries)
+}
+
+#[tauri::command]
+pub fn get_site_events(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<SiteEvent>, String> {
+    let mut events = storage.read::<Vec<SiteEvent>>("site_events.json").map_err(err)?;
+    events.sort_by(|left, right| right.occurred_at.cmp(&left.occurred_at));
+    events.truncate(100);
+    Ok(events)
 }
 
 #[tauri::command]
