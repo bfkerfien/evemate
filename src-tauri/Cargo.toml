@@ -1,0 +1,15 @@
+[package]
+name = "evemate-desktop"
+version = "0.1.0"
+description = "EVE Mate standalone desktop application"
+authors = ["EVE Mate"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+evemate = { path = ".." }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
