@@ -43,25 +43,26 @@ function navigate(page) {
 async function loadDashboard() {
   dashboard=await invoke("get_dashboard");
   const t=dashboard.totals, a=dashboard.assets;
+  const periodStart=dashboard.period_start?new Date(dashboard.period_start):new Date();
+  const daysElapsed=Math.max(1,Math.floor((Date.now()-periodStart.getTime())/86400000));
+  const sites=Number(t.sites_completed||0);
   $("overview-countdown").textContent=Number(dashboard.timer_days_remaining||0).toLocaleString("en-US");
+  $("finance-period-start").textContent=dashboard.period_start?periodStart.toLocaleDateString("en-CA"):"—";
   $("dashboard-cards").innerHTML=[
-    ["Sites completed",t.sites_completed,"Since financial period reset"],
-    ["Site revenue",isk(t.site_revenue_isk),"27,000,000 ISK per site"],
-    ["Character expenses",isk(t.character_expenses_isk),"Tracked character wallets"],
-    ["Pochven assets",isk(a.grand_total_isk),"Three characters + corporation"],
-    ["180-day timer",`${dashboard.timer_days_remaining} days`,"Independent of finance period reset"]
-  ].map(([label,value,foot])=>`<div class="metric-card"><div class="metric-label">${esc(label)}</div><div class="metric-value">${esc(value)}</div><div class="metric-foot">${esc(foot)}</div></div>`).join("");
+    ["◈","Sites this period",sites.toLocaleString("en-US")],
+    ["◴","Days since financial reset",daysElapsed+" days"],
+    ["⌁","Average sites per day",(sites/daysElapsed).toFixed(2)],
+    ["▤","Site revenue this period",isk(t.site_revenue_isk)]
+  ].map(([icon,label,value],i)=>`<article class="finance-metric"><div class="finance-metric-label"><span>${icon}</span> ${esc(label)}</div><div class="finance-metric-value">${esc(value)}</div></article>`).join("");
   $("period-details").innerHTML=[
-    ["Period started",date(dashboard.period_start)],
+    ["Period started",dashboard.period_start?periodStart.toLocaleDateString():"—"],
     ["Telemetry on hand",Number(dashboard.telemetry_quantity||0).toLocaleString()],
     ["Telemetry added this period",Number(t.telemetry_added||0).toLocaleString()],
-    ["Progress toward next site",`${t.telemetry_remainder} / 60 units`],
-    ["Financial period revenue",isk(t.site_revenue_isk)],
-    ["Tracked character assets",isk(dashboard.portfolio.character_assets_isk)],
-    ["Tracked character wallet cash",isk(dashboard.portfolio.character_cash_isk)],
-    ["Character net worth after reserve",isk(dashboard.portfolio.character_net_worth_isk)]
-  ].map(([k,v])=>`<div class="detail-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");
+    ["Progress toward next site",`${Number(t.telemetry_remainder||0)} / 60 units`]
+  ].map(([k,v])=>`<div class="finance-detail-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join("");
   const workers=await invoke("get_worker_states");
+  const latest=workers.map(w=>w.last_success_at).filter(Boolean).sort().at(-1);
+  $("finance-last-updated").textContent=latest?date(latest):"No completed finance sync recorded";
   $("worker-status").innerHTML=workers.length?workers.map(w=>`<div class="detail-row"><span>${esc(w.worker_name)}</span><strong>${w.last_error?'<span class="negative">Error</span>':esc(date(w.last_success_at))}</strong></div>`).join(""):'<div class="muted">No worker has completed a sync yet.</div>';
 }
 async function loadWallet(){
@@ -140,6 +141,13 @@ async function refreshAll(){
 }
 
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
+document.querySelectorAll(".finance-tab").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".finance-tab").forEach(tab=>tab.classList.toggle("active",tab===b));
+  navigate(b.dataset.financePage);
+}));
+$("site-rules-open")?.addEventListener("click",()=>$("site-rules-modal").classList.remove("hidden"));
+$("site-rules-close")?.addEventListener("click",()=>$("site-rules-modal").classList.add("hidden"));
+$("site-rules-modal")?.addEventListener("click",e=>{if(e.target===$("site-rules-modal"))$("site-rules-modal").classList.add("hidden");});
 document.querySelector(".nav-group-toggle")?.addEventListener("click",event=>{
   const group=event.currentTarget.closest(".nav-group");
   const open=group.classList.toggle("open");
