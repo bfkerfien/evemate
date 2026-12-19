@@ -4,6 +4,7 @@ mod commands;
 
 use evemate::{AppStorage, EsiSyncService, FinanceService};
 use std::{sync::Arc, time::Duration};
+use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
