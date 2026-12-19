@@ -45,13 +45,22 @@
       </section>
       <section id="page-sessions" class="page">
         <article class="panel session-panel">
-          <div class="panel-heading"><div><p class="eyebrow">RATTING SESSION</p><h2>ISK per Hour tracker</h2></div><span id="session-state" class="pill">No active session</span></div>
-          <div class="form-row"><label>Ship name<input id="ship-name" placeholder="e.g. Rattlesnake"></label><label>Ship type ID<input id="ship-type-id" type="number" min="1" placeholder="Optional"></label></div>
-          <div class="form-row"><label>Telemetry units at stop<input id="telemetry-units" type="number" min="0" value="0"></label><div class="button-row"><button class="button primary" id="start-session">Start session</button><button class="button danger" id="stop-session">Stop session</button></div></div>
-          <p class="muted">Session earnings include Division 1 corporate reward payouts, telemetry at 300,000 ISK per unit, and eligible character wallet expenses. Corporation tax is excluded. Stopped sessions reconcile every 15 minutes for up to 90 minutes.</p>
+          <div class="panel-heading"><div><p class="eyebrow">ISK PER HOUR SESSION</p><h2>Session tracker</h2></div><span id="session-state" class="pill">No active session</span></div>
+          <p class="muted">Start a session before the operation begins. The tracker counts each Division 1 corporation reward transaction at 9,000,000 ISK and qualifying character wallet expenses until you stop it.</p>
+          <div class="button-row session-actions"><button class="button primary" id="start-session">▶ START SESSION</button><button class="button danger" id="stop-session" disabled>STOP SESSION</button></div>
+          <div class="session-calculation">
+            <h3>SESSION CALCULATION</h3>
+            <p class="muted">Division 1 corporation reward transactions (9,000,000 ISK each) + telemetry deposited (300,000 ISK per unit) − qualifying character wallet expenses, excluding corporation tax.</p>
+            <p class="muted">After stopping, reconciliation waits 60 minutes for delayed character-wallet expenses, then refreshes every 15 minutes until 90 minutes after stop time.</p>
+            <button class="button danger" id="force-reconcile-all">↻ FORCE RECONCILE ALL</button>
+          </div>
         </article>
-        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SHIP PERFORMANCE</p><h2>Average ISK per Hour by ship</h2></div></div><div id="ship-performance" class="ship-performance"></div></article>
-        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">HISTORY</p><h2>Session ledger</h2></div></div><div class="table-wrap"><table><thead><tr><th>Started</th><th>Stopped</th><th>Ship</th><th class="number">Duration</th><th class="number">Ticks</th><th class="number">Telemetry</th><th class="number">Expenses</th><th class="number">Net</th><th class="number">ISK/hr</th></tr></thead><tbody id="sessions-table"></tbody></table></div></article>
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">AVERAGE ISK PER HOUR BY DAY OF WEEK</p><h2>Weekly performance</h2></div></div>
+          <p class="muted">Each bar is total net earnings divided by total session hours for that weekday, so longer sessions carry proportionally more weight.</p>
+          <div id="weekday-performance" class="weekday-performance"></div>
+        </article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">HISTORY</p><h2>Session ledger</h2></div></div><div class="table-wrap"><table><thead><tr><th>Started</th><th>Stopped</th><th class="number">Duration</th><th class="number">Corp ticks</th><th class="number">Telemetry</th><th class="number">Expenses</th><th class="number">Net</th><th class="number">ISK/hr</th></tr></thead><tbody id="sessions-table"></tbody></table></div></article>
       </section>
       <section id="page-settings" class="page">
         <div class="content-grid">
