@@ -14,6 +14,5 @@ evemate = { path = ".." }
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-url = "2"
 tauri-plugin-opener = "2"
 tokio = { version = "1", features = ["time", "fs"] }
