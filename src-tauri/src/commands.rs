@@ -376,12 +376,11 @@ pub async fn check_for_app_update() -> Result<AppUpdateInfo, String> {
 
 #[tauri::command]
 pub async fn install_app_update(app: AppHandle, installer_url: String) -> Result<(), String> {
-    let parsed = url::Url::parse(&installer_url).map_err(err)?;
-    if parsed.scheme() != "https" || parsed.host_str() != Some("github.com") {
+    if !installer_url.starts_with("https://github.com/") {
         return Err("The update installer URL is not a trusted GitHub release URL.".into());
     }
-    if !parsed.path().contains("/bfkerfien/evemate/releases/download/") ||
-        !parsed.path().ends_with("_x64-setup.exe") {
+    if !installer_url.contains("/bfkerfien/evemate/releases/download/") ||
+        !installer_url.ends_with("_x64-setup.exe") {
         return Err("The update installer is not a recognized EVE Mate release package.".into());
     }
 
@@ -396,7 +395,8 @@ pub async fn install_app_update(app: AppHandle, installer_url: String) -> Result
         return Err("The downloaded installer is unexpectedly small; update cancelled.".into());
     }
 
-    let installer_path = std::env::temp_dir().join(format!("EVE-Mate-update-{}.exe", uuid::Uuid::new_v4()));
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(err)?.as_secs();
+    let installer_path = std::env::temp_dir().join(format!("EVE-Mate-update-{stamp}.exe"));
     tokio::fs::write(&installer_path, &bytes).await.map_err(err)?;
 
     #[cfg(windows)]
