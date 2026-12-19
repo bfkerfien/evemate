@@ -1,0 +1,115 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{sync::Arc, time::Duration};
+use thiserror::Error;
+
+use crate::{AppSettings, AppStorage, EsiAuthError, EsiClient, EsiError, EsiOAuthClient, EsiTokenVault};
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PiPlanetSnapshot {
+    pub character_id: u64,
+    pub character_name: String,
+    pub planet_id: u64,
+    pub solar_system_id: u64,
+    pub planet_type: String,
+    pub upgrade_level: u8,
+    pub num_pins: u32,
+    pub synced_at: DateTime<Utc>,
+    pub detail: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PiSyncState {
+    pub last_sync_at: Option<DateTime<Utc>>,
+    pub last_error: Option<String>,
+    pub planets_synced: usize,
+}
+
+#[derive(Debug, Error)]
+pub enum PiError {
+    #[error("storage error: {0}")]
+    Storage(#[from] crate::StorageError),
+    #[error("ESI error: {0}")]
+    Esi(#[from] EsiError),
+    #[error("SSO error: {0}")]
+    Auth(#[from] EsiAuthError),
+    #[error("EVE SSO Client ID is not configured")]
+    MissingClientId,
+}
+
+pub struct PiService {
+    storage: Arc<AppStorage>,
+    oauth: EsiOAuthClient,
+}
+
+impl PiService {
+    pub fn new(storage: Arc<AppStorage>) -> Result<Self, EsiAuthError> {
+        Ok(Self { storage, oauth: EsiOAuthClient::new()? })
+    }
+
+    pub fn planets(&self) -> Result<Vec<PiPlanetSnapshot>, PiError> {
+        Ok(self.storage.read("pi_planets.json").unwrap_or_default())
+    }
+
+    pub fn state(&self) -> Result<PiSyncState, PiError> {
+        Ok(self.storage.read("pi_sync_state.json").unwrap_or_default())
+    }
+
+    pub async fn sync_once(&self) -> Result<usize, PiError> {
+        let settings: AppSettings = self.storage.read("settings.json")?;
+        let client_id = settings.esi_client_id.as_deref().ok_or(PiError::MissingClientId)?;
+        let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
+        let mut snapshots = Vec::new();
+        for character in characters.iter().filter(|c| c.enabled && c.character_id > 0) {
+            let mut tokens = EsiTokenVault::load("character", character.character_id)?;
+            if tokens.is_expired_or_near_expiry() {
+                tokens = self.oauth.refresh(client_id, &tokens.refresh_token).await?;
+                self.oauth.verify_access_token(&tokens.access_token, client_id).await?;
+                EsiTokenVault::store("character", character.character_id, &tokens)?;
+            }
+            let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
+            let colonies = esi.character_planets(character.character_id).await?;
+            for colony in colonies {
+                let Some(planet_id) = colony.get("planet_id").and_then(Value::as_u64) else { continue };
+                let detail = esi.planet_detail(character.character_id, planet_id).await?;
+                snapshots.push(PiPlanetSnapshot {
+                    character_id: character.character_id,
+                    character_name: character.name.clone(),
+                    planet_id,
+                    solar_system_id: colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default(),
+                    planet_type: colony.get("planet_type").and_then(Value::as_str).unwrap_or("Unknown").to_string(),
+                    upgrade_level: colony.get("upgrade_level").and_then(Value::as_u64).unwrap_or_default() as u8,
+                    num_pins: colony.get("num_pins").and_then(Value::as_u64).unwrap_or_default() as u32,
+                    synced_at: Utc::now(),
+                    detail,
+                });
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        }
+        let count = snapshots.len();
+        self.storage.write("pi_planets.json", &snapshots)?;
+        self.storage.write("pi_sync_state.json", &PiSyncState {
+            last_sync_at: Some(Utc::now()), last_error: None, planets_synced: count,
+        })?;
+        Ok(count)
+    }
+
+    pub async fn run_worker(self: Arc<Self>) {
+        let mut timer = tokio::time::interval(Duration::from_secs(15 * 60));
+        timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            timer.tick().await;
+            if let Err(error) = self.sync_once().await {
+                let previous = self.state().unwrap_or_default();
+                let _ = self.storage.write("pi_sync_state.json", &PiSyncState {
+                    last_sync_at: previous.last_sync_at,
+                    last_error: Some(error.to_string()),
+                    planets_synced: previous.planets_synced,
+                });
+            }
+        }
+    }
+}

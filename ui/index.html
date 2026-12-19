@@ -23,6 +23,10 @@
             <button class="nav-item" data-page="settings">Settings</button>
           </div>
         </div>
+        <div class="nav-group" id="pi-group">
+          <button class="nav-group-toggle pi-nav-toggle" type="button" aria-expanded="false" aria-controls="pi-subnav"><span class="nav-group-icon">◎</span><span>PI</span><span class="nav-group-chevron">▾</span></button>
+          <div class="nav-submenu pi-submenu" id="pi-subnav"><button class="nav-item" data-page="pi">PI Overview</button></div>
+        </div>
       </nav>
       <div class="sidebar-bottom">
         <span class="status-dot"></span><span id="connection-status">Local data ready</span>
@@ -103,6 +107,14 @@
           <div id="weekday-performance" class="weekday-performance"></div>
         </article>
         <article class="panel"><div class="panel-heading"><div><p class="eyebrow">HISTORY</p><h2>Session ledger</h2></div></div><div class="table-wrap"><table><thead><tr><th>Started</th><th>Stopped</th><th class="number">Duration</th><th class="number">Corp ticks</th><th class="number">Telemetry</th><th class="number">Expenses</th><th class="number">Net</th><th class="number">ISK/hr</th></tr></thead><tbody id="sessions-table"></tbody></table></div></article>
+      </section>
+      <section id="page-pi" class="page">
+        <section class="finance-cycle pi-hero"><div class="finance-cycle-copy"><p class="finance-kicker">PLANETARY INTERACTION · THREE CHARACTERS</p><h2>PI OPERATIONS</h2><p>Extractor timers, colony status and production infrastructure from the latest ESI snapshot.</p></div><div class="finance-countdown"><strong id="pi-planet-count">—</strong><span>PLANETS</span></div><button class="finance-button" id="pi-sync-button">↻ SYNC PI</button></section>
+        <div class="finance-metrics" id="pi-cards"></div>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">COLONY STATUS</p><h2>All characters and planets</h2></div><span class="pill" id="pi-last-sync">Not synchronized</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Character</th><th>Planet</th><th>System ID</th><th class="number">Pins</th><th>Extractor expiry</th><th>Status</th></tr></thead><tbody id="pi-planets-table"><tr><td colspan="6" class="muted">PI data has not been synchronized yet.</td></tr></tbody></table></div>
+        </article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ESI SNAPSHOT</p><h2>Data freshness</h2></div></div><p class="muted">ESI colony data is cached by CCP and reflects the latest server-side colony snapshot. Countdown timers use the expiry timestamps returned by ESI; they cannot force an unattended colony to refresh. Re-open a planet in-game if its reported state appears stale.</p></article>
       </section>
       <section id="page-settings" class="page">
         <div class="content-grid">

@@ -3,7 +3,7 @@ use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
     EsiTokenSet, EsiTokenVault, FinanceDashboard, FinanceService, IskHourSession,
-    LocalOAuthCallbackListener, SessionTotals, ShipPerformance, SiteEvent, WalletEntry, WorkerState,
+    LocalOAuthCallbackListener, PiPlanetSnapshot, PiService, PiSyncState, SessionTotals, ShipPerformance, SiteEvent, WalletEntry, WorkerState,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -206,11 +206,13 @@ pub async fn connect_character(
         "esi-wallet.read_character_wallet.v1",
         "esi-assets.read_assets.v1",
         "esi-universe.read_structures.v1",
+        "esi-planets.manage_planets.v1",
     ];
     let required_scopes = [
         "esi-wallet.read_character_wallet.v1",
         "esi-assets.read_assets.v1",
         "esi-universe.read_structures.v1",
+        "esi-planets.manage_planets.v1",
     ];
     let (tokens, identity) =
         authenticate_with_eve_sso(&app, client_id, &requested_scopes, &required_scopes).await?;
@@ -424,4 +426,21 @@ pub async fn install_app_update(app: AppHandle, installer_url: String) -> Result
         return Err("Automatic installation is currently supported on Windows only.".into());
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_pi_planets(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<PiPlanetSnapshot>, String> {
+    PiService::new(Arc::clone(storage.inner())).map_err(err)?.planets().map_err(err)
+}
+
+#[tauri::command]
+pub fn get_pi_sync_state(storage: State<'_, Arc<AppStorage>>) -> Result<PiSyncState, String> {
+    PiService::new(Arc::clone(storage.inner())).map_err(err)?.state().map_err(err)
+}
+
+#[tauri::command]
+pub async fn sync_pi_now(storage: State<'_, Arc<AppStorage>>) -> Result<String, String> {
+    let service = PiService::new(Arc::clone(storage.inner())).map_err(err)?;
+    let count = service.sync_once().await.map_err(err)?;
+    Ok(format!("PI sync completed. Updated {count} planet(s)."))
 }

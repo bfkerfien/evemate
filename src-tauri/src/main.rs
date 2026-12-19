@@ -2,7 +2,7 @@
 
 mod commands;
 
-use evemate::{AppStorage, EsiSyncService, FinanceService};
+use evemate::{AppStorage, EsiSyncService, FinanceService, PiService};
 use std::{sync::Arc, time::Duration};
 use tauri::Manager;
 
@@ -26,6 +26,13 @@ fn main() {
                         .reconcile_due_sessions(chrono::Utc::now());
                 }
             });
+
+            // PI uses its own independent flatfile-backed worker.
+            let pi_service = Arc::new(
+                PiService::new(Arc::clone(&storage))
+                    .map_err(|error| std::io::Error::other(error.to_string()))?,
+            );
+            tauri::async_runtime::spawn(async move { pi_service.run_worker().await; });
 
             // The workers remain alive and wait quietly until all three character
             // tokens and the corporation token have been connected in Settings.
@@ -62,7 +69,10 @@ fn main() {
             commands::connect_character,
             commands::connect_corporation,
             commands::check_for_app_update,
-            commands::install_app_update
+            commands::install_app_update,
+            commands::get_pi_planets,
+            commands::get_pi_sync_state,
+            commands::sync_pi_now
         ])
         .run(tauri::generate_context!())
         .expect("error while running EVE Mate");

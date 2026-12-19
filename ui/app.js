@@ -32,13 +32,14 @@ function navigate(page) {
   document.querySelectorAll(".nav-item").forEach(node=>node.classList.toggle("active",node.dataset.page===page));
   $("page-"+page).classList.add("active");
   document.querySelectorAll(".finance-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.financePage===page));
-  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Assets",sessions:"ISK per Hour",settings:"Settings"})[page];
-  const group=$("potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
+  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Assets",sessions:"ISK per Hour",settings:"Settings",pi:"PI"})[page];
+  const group=$(page==="pi"?"pi-group":"potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
   if(group){group.classList.add("open");toggle?.setAttribute("aria-expanded","true");}
   if(page==="finances") loadWallet();
   if(page==="assets") renderAssets();
   if(page==="sessions") loadSessions();
   if(page==="settings") loadSettings();
+  if(page==="pi") loadPi();
 }
 
 async function loadDashboard() {
@@ -149,11 +150,11 @@ document.querySelectorAll(".finance-tab").forEach(b=>b.addEventListener("click",
 $("site-rules-open")?.addEventListener("click",()=>$("site-rules-modal").classList.remove("hidden"));
 $("site-rules-close")?.addEventListener("click",()=>$("site-rules-modal").classList.add("hidden"));
 $("site-rules-modal")?.addEventListener("click",e=>{if(e.target===$("site-rules-modal"))$("site-rules-modal").classList.add("hidden");});
-document.querySelector(".nav-group-toggle")?.addEventListener("click",event=>{
+document.querySelectorAll(".nav-group-toggle").forEach(toggle=>toggle.addEventListener("click",event=>{
   const group=event.currentTarget.closest(".nav-group");
   const open=group.classList.toggle("open");
   event.currentTarget.setAttribute("aria-expanded",String(open));
-});
+}));
 $("refresh-button").addEventListener("click",refreshAll);
 $("sync-button").addEventListener("click",syncNow);
 $("market-refresh-button").addEventListener("click",async()=>{
@@ -242,3 +243,36 @@ async function checkForUpdatesOnLaunch(){
     notice(String(e),true);
   }
 })();
+
+function piExpiry(detail){
+  const pins=Array.isArray(detail&&detail.pins)?detail.pins:[];
+  const expiries=[];
+  for(const pin of pins){const raw=pin.expiry_time||(pin.extractor_details&&pin.extractor_details.expiry_time);if(raw){const t=new Date(raw).getTime();if(Number.isFinite(t))expiries.push(t);}}
+  return expiries.length?Math.min(...expiries):null;
+}
+function piCountdown(expiry){
+  if(!expiry)return "No active extractor";
+  const ms=expiry-Date.now();if(ms<=0)return "Expired";
+  const hours=Math.floor(ms/3600000),days=Math.floor(hours/24),mins=Math.floor((ms%3600000)/60000);
+  return days?days+"d "+(hours%24)+"h":hours+"h "+mins+"m";
+}
+async function loadPi(){
+  const results=await Promise.all([invoke("get_pi_planets"),invoke("get_pi_sync_state")]);
+  const planets=results[0],state=results[1];
+  $("pi-planet-count").textContent=planets.length;
+  const expiring=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e>Date.now()&&e-Date.now()<86400000;}).length;
+  const expired=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e<=Date.now();}).length;
+  const pins=planets.reduce((n,p)=>n+Number(p.num_pins||0),0);
+  $("pi-cards").innerHTML=[["Planets",planets.length],["Colony pins",pins],["Expiring within 24h",expiring],["Expired programs",expired]].map(x=>'<article class="finance-metric"><div class="finance-metric-label">'+esc(x[0])+'</div><div class="finance-metric-value">'+Number(x[1]).toLocaleString()+'</div></article>').join("");
+  $("pi-last-sync").textContent=state.last_error?"Sync error":state.last_sync_at?"Synced "+date(state.last_sync_at):"Not synchronized";
+  $("pi-last-sync").title=state.last_error||"";
+  $("pi-planets-table").innerHTML=planets.length?planets.map(p=>{
+    const e=piExpiry(p.detail),status=e&&e<=Date.now()?"Expired":e&&e-Date.now()<86400000?"Attention":"Running / no expiry";
+    return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(p.planet_type)+' · '+esc(p.planet_id)+'</td><td>'+esc(p.solar_system_id)+'</td><td class="number">'+Number(p.num_pins||0)+'</td><td>'+esc(piCountdown(e))+'</td><td><span class="pill">'+esc(status)+'</span></td></tr>';
+  }).join(""):'<tr><td colspan="6" class="muted">No PI colonies found. Connect each character with the PI ESI permission, then sync.</td></tr>';
+  if(state.last_error)notice("PI sync error: "+state.last_error,true);
+}
+$("pi-sync-button")?.addEventListener("click",async()=>{
+  try{$("pi-sync-button").disabled=true;notice(await invoke("sync_pi_now"));await loadPi();}
+  catch(e){notice(String(e),true)}finally{$("pi-sync-button").disabled=false}
+});

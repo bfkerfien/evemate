@@ -239,6 +239,16 @@ impl EsiClient {
         self.get_one(&format!("/universe/systems/{system_id}/")).await
     }
 
+    /// Lists a character's PI colonies. Requires esi-planets.manage_planets.v1.
+    pub async fn character_planets(&self, character_id: u64) -> Result<Vec<serde_json::Value>, EsiError> {
+        self.get_pages(&format!("/characters/{character_id}/planets/"), &[]).await
+    }
+
+    /// Reads one colony's current ESI snapshot.
+    pub async fn planet_detail(&self, character_id: u64, planet_id: u64) -> Result<serde_json::Value, EsiError> {
+        self.get_one(&format!("/characters/{character_id}/planets/{planet_id}/")).await
+    }
+
     pub async fn jita_market_quote(&self, type_id: u32) -> Result<MarketQuote, EsiError> {
         let orders: Vec<EsiMarketOrder> = self
             .get_pages(
