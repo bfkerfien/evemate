@@ -4,7 +4,13 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::Mutex,
 };
+
+// Windows file-lock operations can fail with ERROR_ACCESS_DENIED when several
+// threads open and lock the same lock file concurrently. Serialize operations
+// in-process; the per-file fs2 lock still protects against other processes.
+static STORAGE_MUTEX: Mutex<()> = Mutex::new(());
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -65,6 +71,7 @@ impl AppStorage {
     }
 
     pub fn read<T: DeserializeOwned>(&self, file_name: &str) -> Result<T, StorageError> {
+        let _guard = STORAGE_MUTEX.lock().map_err(|_| std::io::Error::other("storage mutex poisoned"))?;
         let path = self.safe_data_path(file_name)?;
         let lock = self.lock_file(file_name)?;
         lock.lock_shared()?;
@@ -79,6 +86,7 @@ impl AppStorage {
     }
 
     pub fn write<T: Serialize>(&self, file_name: &str, value: &T) -> Result<(), StorageError> {
+        let _guard = STORAGE_MUTEX.lock().map_err(|_| std::io::Error::other("storage mutex poisoned"))?;
         let path = self.safe_data_path(file_name)?;
         let lock = self.lock_file(file_name)?;
         lock.lock_exclusive()?;
@@ -99,6 +107,7 @@ impl AppStorage {
         T: DeserializeOwned + Serialize,
         F: FnOnce(&mut T) -> R,
     {
+        let _guard = STORAGE_MUTEX.lock().map_err(|_| std::io::Error::other("storage mutex poisoned"))?;
         let path = self.safe_data_path(file_name)?;
         let lock = self.lock_file(file_name)?;
         lock.lock_exclusive()?;
