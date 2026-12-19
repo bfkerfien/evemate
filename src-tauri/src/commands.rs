@@ -362,7 +362,7 @@ pub async fn check_for_app_update() -> Result<AppUpdateInfo, String> {
     let available = version_is_newer(&latest_version, &current_version);
     let installer_url = if available {
         release.assets.iter()
-            .find(|asset| asset.name.ends_with("_x64-setup.exe") && asset.name.starts_with("EVE Mate_"))
+            .find(|asset| asset.name.ends_with("_x64-setup.exe") && asset.name.starts_with("EVE.Mate_"))
             .map(|asset| asset.browser_download_url.clone())
     } else { None };
     Ok(AppUpdateInfo {
