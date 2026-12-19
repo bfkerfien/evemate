@@ -127,6 +127,15 @@ pub fn start_session(
 }
 
 #[tauri::command]
+pub fn force_reconcile_all(
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<usize, String> {
+    FinanceService::new(storage.inner())
+        .force_reconcile_all(Utc::now())
+        .map_err(err)
+}
+
+#[tauri::command]
 pub fn stop_session(
     storage: State<'_, Arc<AppStorage>>,
 ) -> Result<StopSessionResult, String> {
