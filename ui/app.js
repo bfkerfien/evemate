@@ -173,15 +173,15 @@ $("save-corp").addEventListener("click",async()=>{
   catch(e){notice(String(e),true)}
 });
 $("start-session").addEventListener("click",async()=>{
-  const answer=window.prompt("How many telemetry units have you deposited for this session?","0");
-  if(answer===null)return;
-  const telemetryUnits=Number(answer);
-  if(!Number.isInteger(telemetryUnits)||telemetryUnits<0||telemetryUnits>4294967295){notice("Enter a valid whole number of telemetry units.",true);return;}
-  try{await invoke("start_session",{telemetryUnits});await loadSessions();notice(`ISK per Hour session started with ${telemetryUnits.toLocaleString()} telemetry units.`);}
+  try{await invoke("start_session");await loadSessions();notice("ISK per Hour session started. Telemetry will be entered when you stop the session.");}
   catch(e){notice(String(e),true)}
 });
 $("stop-session").addEventListener("click",async()=>{
-  try{const r=await invoke("stop_session");await loadSessions();notice(`Session stopped. Net: ${isk(r.totals.net_isk)} · ${isk(r.totals.isk_per_hour)} per hour. Reconciliation begins after the 60-minute expense buffer.`);}
+  const answer=window.prompt("How many telemetry units did you deposit during this session?","0");
+  if(answer===null)return;
+  const telemetryUnits=Number(answer);
+  if(!Number.isInteger(telemetryUnits)||telemetryUnits<0||telemetryUnits>1000000000){notice("Enter a valid whole number of telemetry units.",true);return;}
+  try{const r=await invoke("stop_session",{telemetryUnits});await loadSessions();notice(`Session stopped. Initial total: ${isk(r.totals.net_isk)} ISK at ${isk(r.totals.isk_per_hour)} ISK/hour. Reconciliation continues every 15 minutes for up to 90 minutes.`);}
   catch(e){notice(String(e),true)}
 });
 $("force-reconcile-all").addEventListener("click",async()=>{
