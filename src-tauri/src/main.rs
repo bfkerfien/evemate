@@ -59,7 +59,9 @@ fn main() {
             commands::reset_financial_period,
             commands::reset_180_day_timer,
             commands::connect_character,
-            commands::connect_corporation
+            commands::connect_corporation,
+            commands::check_for_app_update,
+            commands::install_app_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running EVE Mate");
