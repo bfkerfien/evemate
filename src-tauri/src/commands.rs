@@ -118,11 +118,10 @@ pub fn save_settings(
 
 #[tauri::command]
 pub fn start_session(
-    telemetry_units: u32,
     storage: State<'_, Arc<AppStorage>>,
 ) -> Result<IskHourSession, String> {
     FinanceService::new(storage.inner())
-        .start_session(telemetry_units, Utc::now())
+        .start_session(Utc::now())
         .map_err(err)
 }
 
@@ -137,10 +136,11 @@ pub fn force_reconcile_all(
 
 #[tauri::command]
 pub fn stop_session(
+    telemetry_units: u32,
     storage: State<'_, Arc<AppStorage>>,
 ) -> Result<StopSessionResult, String> {
     let (session, totals) = FinanceService::new(storage.inner())
-        .stop_active_session(Utc::now())
+        .stop_active_session(telemetry_units, Utc::now())
         .map_err(err)?;
     Ok(StopSessionResult { session, totals })
 }
