@@ -52,109 +52,117 @@ impl EsiSyncService {
         let mut wallet_entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
         let mut assets: Vec<AssetRecord> = self.storage.read("assets.json")?;
         let mut summary = SyncSummary::default();
+        let mut failures: Vec<String> = Vec::new();
 
+        // Each owner and each data family is isolated. A missing wallet scope or
+        // a journal outage must never prevent the asset endpoint from running.
         for character in characters.iter().filter(|character| character.enabled) {
-            let tokens = self
-                .usable_token("character", character.character_id, client_id)
-                .await?;
-            let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
-            let last_id = newest_source_id(
-                &wallet_entries,
-                character.character_id,
-                "character",
-                "journal",
-            );
-            let journal = esi
-                .character_wallet_journal_since(character.character_id, last_id)
-                .await?;
-            let mapped = EsiClient::map_wallet_journal(
-                &journal,
-                character.character_id,
-                "character",
-                "journal",
-                None,
-            );
-            summary.character_wallet_entries += mapped.len();
-            merge_wallet_entries(&mut wallet_entries, mapped);
+            let tokens = match self.usable_token("character", character.character_id, client_id).await {
+                Ok(tokens) => tokens,
+                Err(error) => {
+                    failures.push(format!("{} authentication: {error}", character.name));
+                    continue;
+                }
+            };
+            let esi = match EsiClient::new(&tokens.access_token, &settings.esi_user_agent) {
+                Ok(esi) => esi,
+                Err(error) => {
+                    failures.push(format!("{} ESI client: {error}", character.name));
+                    continue;
+                }
+            };
 
-            let remote_assets = esi.character_assets(character.character_id).await?;
-            let mut mapped_assets = EsiClient::map_assets(
-                &remote_assets,
-                character.character_id,
-                "character",
-                Utc::now(),
-            );
-            for asset in &mut mapped_assets {
-                asset.owner_name = character.name.clone();
+            let last_id = newest_source_id(&wallet_entries, character.character_id, "character", "journal");
+            match esi.character_wallet_journal_since(character.character_id, last_id).await {
+                Ok(journal) => {
+                    let mapped = EsiClient::map_wallet_journal(
+                        &journal, character.character_id, "character", "journal", None,
+                    );
+                    summary.character_wallet_entries += mapped.len();
+                    merge_wallet_entries(&mut wallet_entries, mapped);
+                }
+                Err(error) => failures.push(format!("{} wallet journal: {error}", character.name)),
             }
-            self.hydrate_asset_type_names(&esi, &mut mapped_assets).await?;
-            self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
-            summary.character_assets += mapped_assets.len();
-            replace_owner_assets(
-                &mut assets,
-                character.character_id,
-                "character",
-                mapped_assets,
-            );
+
+            match esi.character_assets(character.character_id).await {
+                Ok(remote_assets) => {
+                    let mut mapped = EsiClient::map_assets(
+                        &remote_assets, character.character_id, "character", Utc::now(),
+                    );
+                    for asset in &mut mapped {
+                        asset.owner_name = character.name.clone();
+                    }
+                    // Metadata enrichment is optional; keep the raw ESI asset rows
+                    // even if type or location lookups fail.
+                    if let Err(error) = self.hydrate_asset_type_names(&esi, &mut mapped).await {
+                        failures.push(format!("{} asset type enrichment: {error}", character.name));
+                    }
+                    if let Err(error) = self.hydrate_asset_roots(&esi, &mut mapped).await {
+                        failures.push(format!("{} asset location enrichment: {error}", character.name));
+                    }
+                    summary.character_assets += mapped.len();
+                    replace_owner_assets(&mut assets, character.character_id, "character", mapped);
+                }
+                Err(error) => failures.push(format!("{} assets: {error}", character.name)),
+            }
         }
 
         if let Some(corporation) = corporation.filter(|corp| corp.corporation_id > 0) {
-                let tokens = self
-                    .usable_token("corporation", corporation.corporation_id, client_id)
-                    .await?;
-                let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
-                let last_id = newest_source_id(
-                    &wallet_entries,
-                    corporation.corporation_id,
-                    "corporation",
-                    "journal_division_1",
-                );
-                let journal = esi
-                    .corporation_wallet_journal_since(
-                        corporation.corporation_id,
-                        1,
-                        last_id,
-                    )
-                    .await?;
-                let mapped = EsiClient::map_wallet_journal(
-                    &journal,
-                    corporation.corporation_id,
-                    "corporation",
-                    "journal_division_1",
-                    Some(1),
-                );
-                summary.corporation_wallet_entries += mapped.len();
-                merge_wallet_entries(&mut wallet_entries, mapped);
-
-                let remote_assets = esi.corporation_assets(corporation.corporation_id).await?;
-                let mut mapped_assets = EsiClient::map_assets(
-                    &remote_assets,
-                    corporation.corporation_id,
-                    "corporation",
-                    Utc::now(),
-                );
-                for asset in &mut mapped_assets {
-                    asset.owner_name = corporation.name.clone();
+            let tokens = match self.usable_token("corporation", corporation.corporation_id, client_id).await {
+                Ok(tokens) => Some(tokens),
+                Err(error) => {
+                    failures.push(format!("{} corporation authentication: {error}", corporation.name));
+                    None
                 }
-                self.hydrate_asset_type_names(&esi, &mut mapped_assets).await?;
-                self.hydrate_asset_roots(&esi, &mut mapped_assets).await?;
-                summary.corporation_assets = mapped_assets.len();
-                replace_owner_assets(
-                    &mut assets,
-                    corporation.corporation_id,
-                    "corporation",
-                    mapped_assets,
-                );
+            };
+            if let Some(tokens) = tokens {
+                match EsiClient::new(&tokens.access_token, &settings.esi_user_agent) {
+                    Ok(esi) => {
+                        let last_id = newest_source_id(
+                            &wallet_entries, corporation.corporation_id, "corporation", "journal_division_1",
+                        );
+                        match esi.corporation_wallet_journal_since(corporation.corporation_id, 1, last_id).await {
+                            Ok(journal) => {
+                                let mapped = EsiClient::map_wallet_journal(
+                                    &journal, corporation.corporation_id, "corporation",
+                                    "journal_division_1", Some(1),
+                                );
+                                summary.corporation_wallet_entries += mapped.len();
+                                merge_wallet_entries(&mut wallet_entries, mapped);
+                            }
+                            Err(error) => failures.push(format!("{} wallet journal: {error}", corporation.name)),
+                        }
+
+                        match esi.corporation_assets(corporation.corporation_id).await {
+                            Ok(remote_assets) => {
+                                let mut mapped = EsiClient::map_assets(
+                                    &remote_assets, corporation.corporation_id, "corporation", Utc::now(),
+                                );
+                                for asset in &mut mapped {
+                                    asset.owner_name = corporation.name.clone();
+                                }
+                                if let Err(error) = self.hydrate_asset_type_names(&esi, &mut mapped).await {
+                                    failures.push(format!("{} asset type enrichment: {error}", corporation.name));
+                                }
+                                if let Err(error) = self.hydrate_asset_roots(&esi, &mut mapped).await {
+                                    failures.push(format!("{} asset location enrichment: {error}", corporation.name));
+                                }
+                                summary.corporation_assets = mapped.len();
+                                replace_owner_assets(&mut assets, corporation.corporation_id, "corporation", mapped);
+                            }
+                            Err(error) => failures.push(format!("{} assets: {error}", corporation.name)),
+                        }
+                    }
+                    Err(error) => failures.push(format!("{} ESI client: {error}", corporation.name)),
+                }
+            }
         }
 
+        // Persist every successful owner result even when another owner failed.
         self.storage.write("wallet_entries.json", &wallet_entries)?;
         self.storage.write("assets.json", &assets)?;
-        record_worker_state(
-            &self.storage,
-            "finance_and_assets",
-            Utc::now(),
-            None,
-        )?;
+        let error_text = if failures.is_empty() { None } else { Some(failures.join(" | ")) };
+        record_worker_state(&self.storage, "finance_and_assets", Utc::now(), error_text)?;
         Ok(summary)
     }
 
