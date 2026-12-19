@@ -160,17 +160,11 @@ impl EsiSyncService {
 
     pub async fn refresh_market_prices_once(&self) -> Result<usize, SyncError> {
         let settings: AppSettings = self.storage.read("settings.json")?;
-        let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
         let assets: Vec<AssetRecord> = self.storage.read("assets.json")?;
         let mut prices: Vec<MarketPrice> = self.storage.read("market_prices.json")?;
-        let client_id = settings.esi_client_id.as_deref().ok_or(SyncError::MissingClientId)?;
-
-        let owner = characters.iter().find(|character| character.enabled);
-        let owner = owner.ok_or(SyncError::MissingCorporation)?;
-        let tokens = self
-            .usable_token("character", owner.character_id, client_id)
-            .await?;
-        let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
+        // Jita regional market orders are public ESI endpoints; price refresh must not
+        // require an SSO client ID or a connected character token.
+        let esi = EsiClient::public(&settings.esi_user_agent)?;
 
         let mut type_ids: Vec<u32> = assets.iter().map(|asset| asset.type_id).collect();
         type_ids.push(settings.telemetry_type_id);
@@ -184,9 +178,7 @@ impl EsiSyncService {
                 .iter()
                 .find(|asset| asset.type_id == type_id)
                 .map(|asset| asset.type_name.clone())
-                .filter(|name| !name.is_empty())
                 .unwrap_or_else(|| format!("Type {type_id}"));
-
             let price = MarketPrice {
                 type_id,
                 type_name,
@@ -195,15 +187,13 @@ impl EsiSyncService {
                 region_id: Some(quote.region_id),
                 updated_at: Some(quote.fetched_at),
             };
-
-            if let Some(existing) = prices.iter_mut().find(|item| item.type_id == type_id && item.region_id == Some(quote.region_id)) {
+            if let Some(existing) = prices.iter_mut().find(|existing| existing.type_id == type_id) {
                 *existing = price;
             } else {
                 prices.push(price);
             }
             refreshed += 1;
         }
-
         self.storage.write("market_prices.json", &prices)?;
         record_worker_state(&self.storage, "market_prices", Utc::now(), None)?;
         Ok(refreshed)
