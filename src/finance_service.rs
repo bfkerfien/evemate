@@ -49,8 +49,7 @@ impl<'a> FinanceService<'a> {
 
     pub fn start_session(
         &self,
-        ship_type_id: Option<u32>,
-        ship_name: impl Into<String>,
+        telemetry_units: u32,
         now: DateTime<Utc>,
     ) -> Result<IskHourSession, FinanceServiceError> {
         let characters: Vec<CharacterRecord> = self.storage.read("characters.json")?;
@@ -67,8 +66,7 @@ impl<'a> FinanceService<'a> {
         let session = IskHourSession {
             id: Uuid::new_v4().to_string(),
             character_ids: active_ids,
-            ship_type_id,
-            ship_name: ship_name.into(),
+            telemetry_units,
             started_at: Some(now),
             ..IskHourSession::default()
         };
@@ -88,7 +86,6 @@ impl<'a> FinanceService<'a> {
 
     pub fn stop_active_session(
         &self,
-        telemetry_units: u32,
         now: DateTime<Utc>,
     ) -> Result<(IskHourSession, SessionTotals), FinanceServiceError> {
         let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
@@ -101,7 +98,7 @@ impl<'a> FinanceService<'a> {
                     .rev()
                     .find(|session| session.stopped_at.is_none())
                     .ok_or(FinanceServiceError::NoActiveSession)?;
-                stop_session(session, now, telemetry_units)
+                stop_session(session, now)
                     .map_err(FinanceServiceError::InvalidSession)?;
                 let totals = calculate_session_totals(session, &entries);
                 apply_session_totals(session, totals);
@@ -233,7 +230,7 @@ mod tests {
         let start = Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap();
         let session = service.start_session(Some(587), "Rattlesnake", start).unwrap();
         let (stopped, totals) = service
-            .stop_active_session(60, start + chrono::Duration::hours(1))
+            .stop_active_session(start + chrono::Duration::hours(1))
             .unwrap();
 
         assert_eq!(stopped.id, session.id);
