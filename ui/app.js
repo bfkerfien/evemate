@@ -31,6 +31,7 @@ function navigate(page) {
   document.querySelectorAll(".page").forEach(node=>node.classList.remove("active"));
   document.querySelectorAll(".nav-item").forEach(node=>node.classList.toggle("active",node.dataset.page===page));
   $("page-"+page).classList.add("active");
+  document.querySelectorAll(".finance-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.financePage===page));
   $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Assets",sessions:"ISK per Hour",settings:"Settings"})[page];
   const group=$("potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
   if(group){group.classList.add("open");toggle?.setAttribute("aria-expanded","true");}
@@ -212,6 +213,7 @@ $("reset-period").addEventListener("click",async()=>{
 $("reset-timer").addEventListener("click",async()=>{
   try{await invoke("reset_180_day_timer");notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}
 });
+$("reset-timer-settings")?.addEventListener("click",async()=>{try{await invoke("reset_180_day_timer");await loadDashboard();notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}});
 async function checkForUpdatesOnLaunch(){
   try {
     const update = await invoke("check_for_app_update");
