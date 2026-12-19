@@ -31,7 +31,9 @@ function navigate(page) {
   document.querySelectorAll(".page").forEach(node=>node.classList.remove("active"));
   document.querySelectorAll(".nav-item").forEach(node=>node.classList.toggle("active",node.dataset.page===page));
   $("page-"+page).classList.add("active");
-  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Pochven Assets",sessions:"ISK per Hour",settings:"Settings"})[page];
+  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Assets",sessions:"ISK per Hour",settings:"Settings"})[page];
+  const group=$("potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
+  if(group){group.classList.add("open");toggle?.setAttribute("aria-expanded","true");}
   if(page==="finances") loadWallet();
   if(page==="assets") renderAssets();
   if(page==="sessions") loadSessions();
@@ -41,6 +43,7 @@ function navigate(page) {
 async function loadDashboard() {
   dashboard=await invoke("get_dashboard");
   const t=dashboard.totals, a=dashboard.assets;
+  $("overview-countdown").textContent=Number(dashboard.timer_days_remaining||0).toLocaleString("en-US");
   $("dashboard-cards").innerHTML=[
     ["Sites completed",t.sites_completed,"Since financial period reset"],
     ["Site revenue",isk(t.site_revenue_isk),"27,000,000 ISK per site"],
@@ -137,6 +140,11 @@ async function refreshAll(){
 }
 
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
+document.querySelector(".nav-group-toggle")?.addEventListener("click",event=>{
+  const group=event.currentTarget.closest(".nav-group");
+  const open=group.classList.toggle("open");
+  event.currentTarget.setAttribute("aria-expanded",String(open));
+});
 $("refresh-button").addEventListener("click",refreshAll);
 $("sync-button").addEventListener("click",syncNow);
 $("market-refresh-button").addEventListener("click",async()=>{
@@ -188,6 +196,7 @@ $("force-reconcile-all").addEventListener("click",async()=>{
   try{const count=await invoke("force_reconcile_all");await loadSessions();notice(`Reconciled ${count} stopped session(s).`);}
   catch(e){notice(String(e),true)}
 });
+$("overview-reset-period").addEventListener("click",()=>$("reset-period").click());
 $("reset-period").addEventListener("click",async()=>{
   if(!confirm("Reset the finance period and capture the current telemetry baseline? Historical records will be preserved."))return;
   try{await invoke("reset_financial_period");await loadDashboard();notice("Financial period reset. Historical records preserved.");}catch(e){notice(String(e),true)}
