@@ -10,12 +10,19 @@
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand"><div class="brand-mark">E</div><div><strong>EVE Mate</strong><small>Standalone companion</small></div></div>
-      <nav id="navigation">
-        <button class="nav-item active" data-page="dashboard">Overview</button>
-        <button class="nav-item" data-page="finances">Finances</button>
-        <button class="nav-item" data-page="assets">Pochven Assets</button>
-        <button class="nav-item" data-page="sessions">ISK per Hour</button>
-        <button class="nav-item" data-page="settings">Settings</button>
+      <nav id="navigation" aria-label="Main navigation">
+        <div class="nav-group open" id="potchven-finances-group">
+          <button class="nav-group-toggle" type="button" aria-expanded="true" aria-controls="potchven-finances-subnav">
+            <span class="nav-group-icon">◈</span><span>Potchven Finances</span><span class="nav-group-chevron">▾</span>
+          </button>
+          <div class="nav-submenu" id="potchven-finances-subnav">
+            <button class="nav-item active" data-page="dashboard">Overview</button>
+            <button class="nav-item" data-page="finances">Finances</button>
+            <button class="nav-item" data-page="assets">Assets</button>
+            <button class="nav-item" data-page="sessions">ISK per Hour</button>
+            <button class="nav-item" data-page="settings">Settings</button>
+          </div>
+        </div>
       </nav>
       <div class="sidebar-bottom">
         <span class="status-dot"></span><span id="connection-status">Local data ready</span>
@@ -29,6 +36,15 @@
       </header>
       <div id="notice" class="notice hidden"></div>
       <section id="page-dashboard" class="page active">
+        <section class="overview-hero">
+          <div><p class="eyebrow">TRIGLAVIAN CONSORTIUM · FINANCIAL REPORTING</p><h2>Potchven Finance Overview</h2><p>Site activity, wallet performance and tracked asset valuation.</p></div>
+          <div class="overview-countdown"><strong id="overview-countdown">—</strong><span>DAYS REMAINING</span></div>
+        </section>
+        <div class="overview-quick-links">
+          <a href="https://evemaps.dotlan.net/map/Pochven" target="_blank" rel="noopener noreferrer">DOTLAN Pochven Map ↗</a>
+          <a href="https://zkillboard.com/region/10000070/" target="_blank" rel="noopener noreferrer">zKillboard Pochven ↗</a>
+          <button type="button" id="overview-reset-period">Reset Financial Period</button>
+        </div>
         <div class="card-grid" id="dashboard-cards"></div>
         <div class="content-grid">
           <article class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCIAL PERIOD</p><h2>Potchven activity</h2></div><button class="text-button" id="reset-period">Reset period</button></div><div id="period-details" class="detail-list"></div></article>
