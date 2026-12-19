@@ -3,6 +3,8 @@ name: Build EVE Mate Windows Installer
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
