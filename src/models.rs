@@ -52,6 +52,7 @@ pub struct CharacterRecord {
 pub struct CorporationRecord {
     pub corporation_id: u64,
     pub name: String,
+    pub director_character_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
