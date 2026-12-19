@@ -8,3 +8,33 @@ button,input{font:inherit}.app-shell{display:flex;min-height:100vh}.sidebar{widt
 .session-actions{margin:18px 0 24px}.session-calculation{border:1px solid #293b50;border-radius:9px;padding:17px;margin-top:18px;background:#101a27}.session-calculation h3{font-size:11px;letter-spacing:1px;margin:0 0 10px;color:#e7edf5}.session-calculation .button{margin-top:12px}.weekday-performance{display:grid;gap:17px;margin-top:22px}.weekday-row{display:grid;grid-template-columns:125px minmax(120px,1fr) 170px 80px;align-items:center;gap:14px;font-size:11px}.weekday-track{height:13px;background:#0b1420;border:1px solid #392528;overflow:hidden}.weekday-bar{height:100%;background:linear-gradient(90deg,#a51f25,#ef514b)}.weekday-value{text-align:right;color:#f0f2f5}.weekday-row small{text-align:right;color:#8a9bb0}@media(max-width:850px){.weekday-row{grid-template-columns:90px 1fr 120px}.weekday-row small{display:none}}
 
 .session-panel{border-color:#713037;background:linear-gradient(145deg,#211416,#111214)}.session-panel .panel-heading{border-bottom:1px solid #5d282e;padding-bottom:14px}.session-panel .panel-heading .eyebrow{color:#d9a0a0}.session-panel .button.primary{background:#17191d;color:#f5f5f5;border:1px solid #a73b40}.session-panel .button.danger{background:#8d1d24;color:#fff;border-color:#b83a40}.session-calculation{border-color:#55272b;background:#131416}.session-calculation .button.danger{background:#9b1f25}
+
+
+/* Potchven Finances navigation: every finance area lives beneath one expandable section. */
+.nav-group{margin:2px 0 8px}
+.nav-group-toggle{display:flex;align-items:center;gap:10px;width:100%;border:1px solid #542a2d;background:linear-gradient(110deg,#241416,#15171b);color:#f3e9e7;padding:13px 12px;border-radius:8px;text-align:left;cursor:pointer;font-weight:700;font-size:12px;letter-spacing:.35px}
+.nav-group-toggle:hover,.nav-group.open>.nav-group-toggle{border-color:#a83a3d;background:linear-gradient(110deg,#351719,#1a171a);color:#fff}
+.nav-group-icon{color:#f05a50;font-size:16px}
+.nav-group-chevron{margin-left:auto;color:#e06a60;transition:transform .18s ease}
+.nav-group.open .nav-group-chevron{transform:rotate(180deg)}
+.nav-submenu{display:none;padding:5px 0 2px 12px;margin:4px 0 0 10px;border-left:1px solid #713238}
+.nav-group.open .nav-submenu{display:block}
+.nav-submenu .nav-item{position:relative;margin:3px 0;padding:10px 12px 10px 16px;border-radius:6px;font-size:12px}
+.nav-submenu .nav-item.active{background:linear-gradient(100deg,#542025,#26171b);color:#fff;box-shadow:inset 3px 0 #f04a40}
+.nav-submenu .nav-item:hover{background:#2b1a1e;color:#fff}
+.overview-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:145px;padding:24px 28px;margin-bottom:14px;border:1px solid #a8322d;border-radius:10px;background:radial-gradient(ellipse at 80% 45%,rgba(157,31,38,.3),transparent 42%),linear-gradient(110deg,#080a0e,#1a1115 58%,#090b0f);box-shadow:0 0 18px rgba(255,35,25,.15),inset 0 0 28px rgba(255,35,25,.05)}
+.overview-hero h2{margin:4px 0 8px;color:#fff;font-size:23px;letter-spacing:.6px}
+.overview-hero p:not(.eyebrow){margin:0;color:#b9b5b3;font-size:12px}
+.overview-countdown{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
+.overview-countdown strong{font-size:clamp(38px,5vw,58px);line-height:1;color:#fff;text-shadow:0 0 10px #b52c2c,0 0 22px rgba(255,35,25,.6)}
+.overview-countdown span{font-size:10px;font-weight:800;letter-spacing:1.2px;color:#ef8c83}
+.overview-quick-links{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 16px}
+.overview-quick-links a,.overview-quick-links button{display:inline-flex;align-items:center;padding:9px 13px;border:1px solid #783238;border-radius:6px;background:#171316;color:#f2d6d3;text-decoration:none;font-size:10px;font-weight:700;letter-spacing:.5px;cursor:pointer}
+.overview-quick-links a:hover,.overview-quick-links button:hover{background:#421b20;border-color:#c94a46;color:#fff}
+#page-dashboard .metric-card{border-color:rgba(255,65,52,.48);border-top:2px solid #e34238;background:linear-gradient(145deg,#1b171a,#101216);box-shadow:0 0 12px rgba(255,35,25,.08)}
+#page-dashboard .metric-label{color:#d5c8c5;text-transform:uppercase;letter-spacing:.6px}
+#page-dashboard .metric-value{color:#fff}
+#page-dashboard .panel{border-color:rgba(255,65,52,.42);background:linear-gradient(120deg,#151316,#0d1014)}
+#page-dashboard .panel-heading{border-bottom:1px solid rgba(255,65,52,.25);padding-bottom:12px}
+#page-dashboard .panel h2{color:#fff}
+@media(max-width:850px){.overview-hero{align-items:flex-start;flex-direction:column}.overview-countdown{margin-top:8px}}
