@@ -111,6 +111,23 @@ impl EsiClient {
         Self::with_base_url(access_token, user_agent, ESI_BASE_URL)
     }
 
+    /// Creates an unauthenticated ESI client for public endpoints such as regional market orders.
+    pub fn public(user_agent: &str) -> Result<Self, EsiError> {
+        if user_agent.trim().is_empty() {
+            return Err(EsiError::InvalidResponse("a descriptive ESI User-Agent is required".into()));
+        }
+        let mut headers = header::HeaderMap::new();
+        let agent = header::HeaderValue::from_str(user_agent)
+            .map_err(|e| EsiError::InvalidResponse(e.to_string()))?;
+        headers.insert(header::USER_AGENT, agent);
+        headers.insert(header::ACCEPT, header::HeaderValue::from_static("application/json"));
+        let http = Client::builder()
+            .default_headers(headers)
+            .timeout(Duration::from_secs(45))
+            .build()?;
+        Ok(Self { http, base_url: ESI_BASE_URL.trim_end_matches('/').to_string() })
+    }
+
     pub fn with_base_url(
         access_token: &str,
         user_agent: &str,
