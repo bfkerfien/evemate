@@ -355,7 +355,7 @@ pub fn calculate_session_totals(
 
     for entry in entries {
         let Some(occurred_at) = entry.date.as_ref() else { continue };
-        if occurred_at < start || occurred_at > stop {
+        if occurred_at < start || occurred_at > &(stop + Duration::minutes(60)) {
             continue;
         }
 
@@ -366,6 +366,7 @@ pub fn calculate_session_totals(
         if owner_kind == "corporation"
             && source_type == "journal_division_1"
             && entry.wallet_division.unwrap_or(1) == 1
+            && occurred_at <= stop
             && reference == "corporate_reward_payout"
         {
             payout_count = payout_count.saturating_add(1);
@@ -435,8 +436,7 @@ pub fn schedule_next_reconciliation(session: &mut IskHourSession, now: DateTime<
 pub fn stop_session(
     session: &mut IskHourSession,
     stopped_at: DateTime<Utc>,
-    telemetry_units: u32,
-) -> Result<(), &'static str> {
+ ) -> Result<(), &'static str> {
     if session.stopped_at.is_some() {
         return Err("session has already been stopped");
     }
@@ -444,12 +444,10 @@ pub fn stop_session(
         return Err("session has no start timestamp");
     }
     session.stopped_at = Some(stopped_at);
-    session.telemetry_units = telemetry_units;
     session.reconciliation_deadline =
         Some(stopped_at + Duration::minutes(RECONCILIATION_WINDOW_MINUTES));
-    // Initial calculation is immediate; the first follow-up runs 15 minutes later.
-    session.next_reconciliation_at =
-        Some(stopped_at + Duration::minutes(RECONCILIATION_INTERVAL_MINUTES));
+    // Allow the 60-minute character-wallet expense buffer before the first reconciliation.
+    session.next_reconciliation_at = Some(stopped_at + Duration::minutes(60));
     session.reconciliation_complete = false;
     Ok(())
 }
