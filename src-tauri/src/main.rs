@@ -54,6 +54,7 @@ fn main() {
             commands::save_settings,
             commands::start_session,
             commands::stop_session,
+            commands::force_reconcile_all,
             commands::sync_now,
             commands::refresh_market_prices,
             commands::reset_financial_period,
