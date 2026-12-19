@@ -180,4 +180,31 @@ $("reset-period").addEventListener("click",async()=>{
 $("reset-timer").addEventListener("click",async()=>{
   try{await invoke("reset_180_day_timer");notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}
 });
-(async()=>{try{await loadDashboard();await loadSessions();}catch(e){notice(String(e),true)}})();
+async function checkForUpdatesOnLaunch(){
+  try {
+    const update = await invoke("check_for_app_update");
+    if (!update.available) return;
+    if (!update.installer_url) {
+      notice(`EVE Mate ${update.latest_version} is available, but its Windows installer has not been published yet.`);
+      return;
+    }
+    const accepted = window.confirm(
+      `EVE Mate ${update.latest_version} is available (you have ${update.current_version}).\\n\\nInstall the update now? EVE Mate will close and the installer will update the app.`
+    );
+    if (!accepted) return;
+    notice(`Downloading EVE Mate ${update.latest_version}...`);
+    await invoke("install_app_update", { installerUrl: update.installer_url });
+  } catch (error) {
+    console.warn("EVE Mate update check failed:", error);
+  }
+}
+
+(async()=>{
+  try {
+    await loadDashboard();
+    await loadSessions();
+    await checkForUpdatesOnLaunch();
+  } catch(e) {
+    notice(String(e),true);
+  }
+})();
