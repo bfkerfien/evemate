@@ -436,7 +436,7 @@ pub fn schedule_next_reconciliation(session: &mut IskHourSession, now: DateTime<
 pub fn stop_session(
     session: &mut IskHourSession,
     stopped_at: DateTime<Utc>,
- ) -> Result<(), &'static str> {
+) -> Result<(), &'static str> {
     if session.stopped_at.is_some() {
         return Err("session has already been stopped");
     }
