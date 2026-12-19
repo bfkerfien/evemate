@@ -142,6 +142,23 @@ impl<'a> FinanceService<'a> {
         Ok(changed)
     }
 
+    pub fn force_reconcile_all(&self, now: DateTime<Utc>) -> Result<usize, FinanceServiceError> {
+        let entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
+        let mut sessions: Vec<IskHourSession> = self.storage.read("isk_hour_sessions.json")?;
+        let mut changed = 0;
+        for session in sessions.iter_mut().filter(|session| session.stopped_at.is_some()) {
+            let totals = calculate_session_totals(session, &entries);
+            apply_session_totals(session, totals);
+            if session.reconciliation_deadline.is_some_and(|deadline| now >= deadline) {
+                session.reconciliation_complete = true;
+                session.next_reconciliation_at = None;
+            }
+            changed += 1;
+        }
+        self.storage.write("isk_hour_sessions.json", &sessions)?;
+        Ok(changed)
+    }
+
     pub fn dashboard(
         &self,
         telemetry_quantity_now: u64,
@@ -228,7 +245,7 @@ mod tests {
 
         let service = FinanceService::new(&storage);
         let start = Utc.with_ymd_and_hms(2026, 12, 18, 10, 0, 0).unwrap();
-        let session = service.start_session(Some(587), "Rattlesnake", start).unwrap();
+        let session = service.start_session(60, start).unwrap();
         let (stopped, totals) = service
             .stop_active_session(start + chrono::Duration::hours(1))
             .unwrap();
