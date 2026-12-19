@@ -307,3 +307,112 @@ async fn authenticate_with_eve_sso(
 fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
+
+
+#[derive(Debug, Serialize)]
+pub struct AppUpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub available: bool,
+    pub release_url: String,
+    pub installer_url: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    html_url: String,
+    assets: Vec<GithubReleaseAsset>,
+}
+
+#[derive(serde::Deserialize)]
+struct GithubReleaseAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+fn version_is_newer(latest: &str, current: &str) -> bool {
+    fn parts(value: &str) -> Vec<u64> {
+        value.trim_start_matches('v').split('.')
+            .map(|part| part.split('-').next().unwrap_or("0").parse::<u64>().unwrap_or(0))
+            .collect()
+    }
+    let mut left = parts(latest);
+    let mut right = parts(current);
+    let width = left.len().max(right.len());
+    left.resize(width, 0);
+    right.resize(width, 0);
+    left > right
+}
+
+#[tauri::command]
+pub async fn check_for_app_update() -> Result<AppUpdateInfo, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let client = reqwest::Client::builder()
+        .user_agent("EVE-Mate-Updater")
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(err)?;
+    let release: GithubRelease = client
+        .get("https://api.github.com/repos/bfkerfien/evemate/releases/latest")
+        .send().await.map_err(err)?
+        .error_for_status().map_err(err)?
+        .json().await.map_err(err)?;
+    let latest_version = release.tag_name.trim_start_matches('v').to_string();
+    let available = version_is_newer(&latest_version, &current_version);
+    let installer_url = if available {
+        release.assets.iter()
+            .find(|asset| asset.name.ends_with("_x64-setup.exe") && asset.name.starts_with("EVE Mate_"))
+            .map(|asset| asset.browser_download_url.clone())
+    } else { None };
+    Ok(AppUpdateInfo {
+        current_version,
+        latest_version,
+        available,
+        release_url: release.html_url,
+        installer_url,
+    })
+}
+
+#[tauri::command]
+pub async fn install_app_update(app: AppHandle, installer_url: String) -> Result<(), String> {
+    let parsed = url::Url::parse(&installer_url).map_err(err)?;
+    if parsed.scheme() != "https" || parsed.host_str() != Some("github.com") {
+        return Err("The update installer URL is not a trusted GitHub release URL.".into());
+    }
+    if !parsed.path().contains("/bfkerfien/evemate/releases/download/") ||
+        !parsed.path().ends_with("_x64-setup.exe") {
+        return Err("The update installer is not a recognized EVE Mate release package.".into());
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("EVE-Mate-Updater")
+        .timeout(std::time::Duration::from_secs(300))
+        .build().map_err(err)?;
+    let response = client.get(&installer_url).send().await.map_err(err)?
+        .error_for_status().map_err(err)?;
+    let bytes = response.bytes().await.map_err(err)?;
+    if bytes.len() < 1_000_000 {
+        return Err("The downloaded installer is unexpectedly small; update cancelled.".into());
+    }
+
+    let installer_path = std::env::temp_dir().join(format!("EVE-Mate-update-{}.exe", uuid::Uuid::new_v4()));
+    tokio::fs::write(&installer_path, &bytes).await.map_err(err)?;
+
+    #[cfg(windows)]
+    {
+        let path = installer_path.to_string_lossy().replace("'", "''");
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command",
+                &format!("Start-Process -FilePath '{}' -ArgumentList '/S'", path)])
+            .spawn().map_err(err)?;
+        app.exit(0);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        let _ = installer_path;
+        return Err("Automatic installation is currently supported on Windows only.".into());
+    }
+    Ok(())
+}
