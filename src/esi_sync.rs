@@ -322,18 +322,19 @@ impl EsiSyncService {
         let Ok(characters) = self.storage.read::<Vec<crate::CharacterRecord>>("characters.json") else {
             return false;
         };
-        let active: Vec<_> = characters.iter().filter(|character| character.enabled).collect();
-        if active.len() != 3
-            || !active.iter().all(|character| {
-                EsiTokenVault::load("character", character.character_id).is_ok()
-            })
-        {
-            return false;
-        }
-        let Ok(Some(corporation)) = self.storage.read::<Option<CorporationRecord>>("corporation.json") else {
-            return false;
-        };
-        EsiTokenVault::load("corporation", corporation.corporation_id).is_ok()
+        let any_character_connected = characters.iter()
+            .filter(|character| character.enabled)
+            .any(|character| EsiTokenVault::load("character", character.character_id).is_ok());
+        let any_corporation_connected = self.storage
+            .read::<Option<CorporationRecord>>("corporation.json")
+            .ok()
+            .flatten()
+            .is_some_and(|corporation| {
+                EsiTokenVault::load("corporation", corporation.corporation_id).is_ok()
+            });
+        // Let each owner sync independently; one missing token must not block
+        // the other connected characters or corporation from background sync.
+        any_character_connected || any_corporation_connected
     }
 
     pub async fn run_background_workers(self: Arc<Self>) {
