@@ -36,19 +36,45 @@
       </header>
       <div id="notice" class="notice hidden"></div>
       <section id="page-dashboard" class="page active">
-        <section class="overview-hero">
-          <div><p class="eyebrow">TRIGLAVIAN CONSORTIUM · FINANCIAL REPORTING</p><h2>Potchven Finance Overview</h2><p>Site activity, wallet performance and tracked asset valuation.</p></div>
-          <div class="overview-countdown"><strong id="overview-countdown">—</strong><span>DAYS REMAINING</span></div>
-        </section>
-        <div class="overview-quick-links">
-          <a href="https://evemaps.dotlan.net/map/Pochven" target="_blank" rel="noopener noreferrer">DOTLAN Pochven Map ↗</a>
-          <a href="https://zkillboard.com/region/10000070/" target="_blank" rel="noopener noreferrer">zKillboard Pochven ↗</a>
-          <button type="button" id="overview-reset-period">Reset Financial Period</button>
+        <div class="finance-quick-links">
+          <button type="button" class="finance-button subdued" id="site-rules-open">▣ SITE ACCOUNTING RULES</button>
+          <a class="finance-button" href="https://evemaps.dotlan.net/map/Pochven" target="_blank" rel="noopener noreferrer">◈ DOTLAN POCHVEN MAP</a>
+          <a class="finance-button" href="https://zkillboard.com/region/10000070/" target="_blank" rel="noopener noreferrer">⊕ ZKILLBOARD POCHVEN</a>
         </div>
-        <div class="card-grid" id="dashboard-cards"></div>
-        <div class="content-grid">
-          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">FINANCIAL PERIOD</p><h2>Potchven activity</h2></div><button class="text-button" id="reset-period">Reset period</button></div><div id="period-details" class="detail-list"></div></article>
-          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">BACKGROUND TASKS</p><h2>Sync status</h2></div></div><div id="worker-status" class="detail-list"></div></article>
+        <section class="finance-cycle">
+          <div class="finance-cycle-copy">
+            <p class="finance-kicker">TRIGLAVIAN CONSORTIUM · REPORTING CYCLE</p>
+            <h2>FINANCIAL REPORTING PERIOD</h2>
+            <p>Started <span id="finance-period-start">—</span> · Countdown refreshes daily</p>
+          </div>
+          <div class="finance-countdown"><strong id="overview-countdown">—</strong><span>DAYS REMAINING</span></div>
+          <button class="finance-button subdued" id="reset-timer">↻ RESET 180-DAY TIMER</button>
+        </section>
+        <nav class="finance-tabs" aria-label="Finance dashboard sections">
+          <button type="button" class="finance-tab active" data-finance-page="dashboard">MAIN</button>
+          <button type="button" class="finance-tab" data-finance-page="assets">ASSETS</button>
+          <button type="button" class="finance-tab" data-finance-page="finances">FINANCES</button>
+          <button type="button" class="finance-tab" data-finance-page="sessions">ISK PER HOUR</button>
+        </nav>
+        <div class="finance-metrics" id="dashboard-cards"></div>
+        <section class="finance-panel">
+          <header class="finance-panel-heading">FINANCIAL PERIOD CONTROLS</header>
+          <div class="finance-panel-body">
+            <div class="finance-control-summary" id="period-details"></div>
+            <button type="button" class="finance-button" id="reset-period">▣ RESET FINANCIAL PERIOD</button>
+          </div>
+        </section>
+        <div class="finance-sync"><strong>◉ Finance data last updated:</strong> <span id="finance-last-updated">Checking sync status…</span><span> · Automatic sync runs every 15 minutes.</span></div>
+        <article class="panel finance-worker-panel"><div class="panel-heading"><div><p class="eyebrow">BACKGROUND TASKS</p><h2>Sync status</h2></div></div><div id="worker-status" class="detail-list"></div></article>
+        <div class="finance-modal-backdrop hidden" id="site-rules-modal" role="dialog" aria-modal="true" aria-labelledby="site-rules-title">
+          <section class="finance-modal"><header><h2 id="site-rules-title">SITE ACCOUNTING RULES</h2><button type="button" id="site-rules-close" aria-label="Close">×</button></header>
+            <div class="finance-modal-body">
+              <p><strong>Telemetry:</strong> CorpSAG3 (type 89219). Every 60 telemetry units count as one site.</p>
+              <p><strong>Telemetry value:</strong> 300,000 ISK per unit.</p>
+              <p><strong>Site revenue:</strong> 27,000,000 ISK per completed site, represented by three 9,000,000 ISK character payouts.</p>
+              <p><strong>ISK per Hour:</strong> Corporation Division 1 reward payouts, telemetry deposited, less qualifying character wallet expenses. Corporation tax is excluded.</p>
+            </div>
+          </section>
         </div>
       </section>
       <section id="page-finances" class="page">
