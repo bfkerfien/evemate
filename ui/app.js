@@ -189,7 +189,7 @@ async function checkForUpdatesOnLaunch(){
       return;
     }
     const accepted = window.confirm(
-      `EVE Mate ${update.latest_version} is available (you have ${update.current_version}).\\n\\nInstall the update now? EVE Mate will close and the installer will update the app.`
+      `EVE Mate ${update.latest_version} is available (you have ${update.current_version}).\n\nInstall the update now? EVE Mate will close and the installer will update the app.`
     );
     if (!accepted) return;
     notice(`Downloading EVE Mate ${update.latest_version}...`);
