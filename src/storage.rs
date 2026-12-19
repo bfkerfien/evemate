@@ -107,7 +107,10 @@ impl AppStorage {
             let mut file = File::open(&path)?;
             let mut contents = String::new();
             file.read_to_string(&mut contents)?;
-            serde_json::from_str(&contents)?
+            let value = serde_json::from_str(&contents)?;
+            // Windows cannot replace a destination while this read handle is still open.
+            drop(file);
+            value
         } else {
             default_value
         };
