@@ -96,7 +96,7 @@ async function loadSettings(){
   $("esi-user-agent").value=settings.esi_user_agent||"";
   $("corp-id").value=corporation?.corporation_id||"";
   $("corp-name").value=corporation?.name||"";
-  $("corp-director-id").value="";
+  $("corp-director-id").value=corporation?.director_character_id||"";
   const names=["Ipowimo","Turaneau's Ghost","Miela Morgan"];
   $("character-fields").innerHTML=names.map((name,i)=>{
     const c=characters[i]||{character_id:0,name,enabled:true};
@@ -162,7 +162,7 @@ $("connect-corp").addEventListener("click",async()=>{
   finally { $("connect-corp").disabled=false; }
 });
 $("save-corp").addEventListener("click",async()=>{
-  try{await invoke("save_corporation",{corporation:{corporation_id:Number($("corp-id").value),name:$("corp-name").value.trim()}});notice("Corporation saved.");}
+  try{await invoke("save_corporation",{corporation:{corporation_id:Number($("corp-id").value),name:$("corp-name").value.trim(),director_character_id:$("corp-director-id").value?Number($("corp-director-id").value):null}});notice("Corporation and director character ID saved.");}
   catch(e){notice(String(e),true)}
 });
 $("start-session").addEventListener("click",async()=>{
