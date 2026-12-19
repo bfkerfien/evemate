@@ -436,6 +436,7 @@ pub fn schedule_next_reconciliation(session: &mut IskHourSession, now: DateTime<
 pub fn stop_session(
     session: &mut IskHourSession,
     stopped_at: DateTime<Utc>,
+    telemetry_units: u32,
 ) -> Result<(), &'static str> {
     if session.stopped_at.is_some() {
         return Err("session has already been stopped");
@@ -444,6 +445,7 @@ pub fn stop_session(
         return Err("session has no start timestamp");
     }
     session.stopped_at = Some(stopped_at);
+    session.telemetry_units = telemetry_units;
     session.reconciliation_deadline =
         Some(stopped_at + Duration::minutes(RECONCILIATION_WINDOW_MINUTES));
     // Match the website: initial totals are calculated at stop; refresh every 15 minutes for 90 minutes.
