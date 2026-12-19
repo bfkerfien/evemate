@@ -355,7 +355,7 @@ pub fn calculate_session_totals(
 
     for entry in entries {
         let Some(occurred_at) = entry.date.as_ref() else { continue };
-        if occurred_at < start || occurred_at > &(stop + Duration::minutes(60)) {
+        if occurred_at < start || occurred_at > stop {
             continue;
         }
 
@@ -446,8 +446,8 @@ pub fn stop_session(
     session.stopped_at = Some(stopped_at);
     session.reconciliation_deadline =
         Some(stopped_at + Duration::minutes(RECONCILIATION_WINDOW_MINUTES));
-    // Allow the 60-minute character-wallet expense buffer before the first reconciliation.
-    session.next_reconciliation_at = Some(stopped_at + Duration::minutes(60));
+    // Match the website: initial totals are calculated at stop; refresh every 15 minutes for 90 minutes.
+    session.next_reconciliation_at = Some(stopped_at + Duration::minutes(RECONCILIATION_INTERVAL_MINUTES));
     session.reconciliation_complete = false;
     Ok(())
 }
