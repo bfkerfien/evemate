@@ -118,22 +118,20 @@ pub fn save_settings(
 
 #[tauri::command]
 pub fn start_session(
-    ship_type_id: Option<u32>,
-    ship_name: String,
+    telemetry_units: u32,
     storage: State<'_, Arc<AppStorage>>,
 ) -> Result<IskHourSession, String> {
     FinanceService::new(storage.inner())
-        .start_session(ship_type_id, ship_name, Utc::now())
+        .start_session(telemetry_units, Utc::now())
         .map_err(err)
 }
 
 #[tauri::command]
 pub fn stop_session(
-    telemetry_units: u32,
     storage: State<'_, Arc<AppStorage>>,
 ) -> Result<StopSessionResult, String> {
     let (session, totals) = FinanceService::new(storage.inner())
-        .stop_active_session(telemetry_units, Utc::now())
+        .stop_active_session(Utc::now())
         .map_err(err)?;
     Ok(StopSessionResult { session, totals })
 }
