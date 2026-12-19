@@ -42,10 +42,20 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Read application version
+        id: app_version
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Publish versioned GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.app_version.outputs.version) }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
             src-tauri/target/release/bundle/msi/*.msi
