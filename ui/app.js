@@ -36,7 +36,7 @@ function navigate(page) {
   const group=$(page==="pi"?"pi-group":"potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
   if(group){group.classList.add("open");toggle?.setAttribute("aria-expanded","true");}
   if(page==="finances") loadWallet();
-  if(page==="assets") loadDashboard().then(renderAssets).catch(error=>notice(String(error),true));
+  if(page==="assets") loadDashboard().then(renderAssets).then(loadAssetDiagnostics).catch(error=>notice(String(error),true));
   if(page==="sessions") loadSessions();
   if(page==="settings") loadSettings();
   if(page==="pi") loadPi();
@@ -81,6 +81,16 @@ function renderAssets(){
     ["Combined Pochven assets",isk(a.grand_total_isk)]
   ].map(([k,v])=>`<div class="metric-card"><div class="metric-label">${esc(k)}</div><div class="metric-value">${esc(v)}</div></div>`).join("");
   $("assets-table").innerHTML=a.lines.length?a.lines.map(x=>`<tr><td>${esc(x.owner_name||x.owner_kind)}</td><td>${esc(x.location_name)}</td><td>${esc(x.type_name)}</td><td class="number">${Number(x.quantity).toLocaleString()}</td><td class="number">${x.price_available?esc(isk(x.unit_price_isk)):'No quote'}</td><td class="number positive">${esc(isk(x.total_value_isk))}</td></tr>`).join(""):'<tr><td colspan="6" class="muted">No qualifying Pochven assets have been synchronized or valued yet.</td></tr>';
+}
+async function loadAssetDiagnostics(){
+  const d=await invoke("get_asset_sync_diagnostics");
+  const status=d.last_error?"Last sync reported errors: "+d.last_error:
+    d.last_success_at?"Last successful sync: "+date(d.last_success_at):"No successful asset sync recorded.";
+  $("asset-sync-status").textContent=status+" Stored assets: "+Number(d.total_assets||0).toLocaleString()+
+    "; region-resolved: "+Number(d.assets_with_region||0).toLocaleString()+
+    "; Pochven: "+Number(d.pochven_assets||0).toLocaleString()+
+    "; unresolved: "+Number(d.assets_without_region||0).toLocaleString()+".";
+  $("asset-sync-status").classList.toggle("negative",!!d.last_error);
 }
 async function loadSessions(){
   sessions=await invoke("get_sessions");
