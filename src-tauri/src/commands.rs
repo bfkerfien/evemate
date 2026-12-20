@@ -467,12 +467,16 @@ try {
     "App: $AppPath; PID: $AppPid" | Add-Content -LiteralPath $logPath -Encoding UTF8
 
     # Wait for the current instance to release its installed files.
-    $deadline = (Get-Date).AddSeconds(90)
+    $deadline = (Get-Date).AddSeconds(15)
     while ((Get-Process -Id $AppPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 300
     }
+    # Tauri can return from the exit request before Windows releases the process.
+    # Force-close only the original PID so NSIS can replace the executable.
     if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {
-        throw "EVE Mate did not exit within 90 seconds; installer was not started."
+        "Grace period elapsed; stopping original EVE Mate process." | Add-Content -LiteralPath $logPath -Encoding UTF8
+        Stop-Process -Id $AppPid -Force -ErrorAction Stop
+        Start-Sleep -Seconds 2
     }
     if (-not (Test-Path -LiteralPath $InstallerPath)) {
         throw "Downloaded installer not found: $InstallerPath"
