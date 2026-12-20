@@ -15,6 +15,7 @@ jobs:
   build:
     name: Package Windows installer
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -22,23 +23,17 @@ jobs:
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Generate Windows icons
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icon.ps1
 
-      - name: Cache Tauri CLI installation
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~\\.cargo\\bin
-            ~\\.cargo\\registry
-          key: windows-tauri-cli-v2-${{ runner.os }}
-
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
-
       - name: Build MSI and NSIS installers
         working-directory: src-tauri
-        run: cargo tauri build
+        run: npx --yes @tauri-apps/cli@^2 build
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
