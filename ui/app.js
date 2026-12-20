@@ -36,7 +36,7 @@ function navigate(page) {
   const group=$(page==="pi"?"pi-group":"potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
   if(group){group.classList.add("open");toggle?.setAttribute("aria-expanded","true");}
   if(page==="finances") loadWallet();
-  if(page==="assets") renderAssets();
+  if(page==="assets") loadDashboard().then(renderAssets).catch(error=>notice(String(error),true));
   if(page==="sessions") loadSessions();
   if(page==="settings") loadSettings();
   if(page==="pi") loadPi();
