@@ -136,8 +136,18 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
             Err(error) => return Err(PlannerError::Esi(error)),
         }
     }
+    // Never silently discard malformed SDE rows: doing so can leave the
+    // planner with an empty catalogue and an unexplained empty production table.
+    let schematic_rows_total = schematic_values.len();
+    let mut rejected_schematic_rows = 0usize;
     let schematics: Vec<Schematic> = schematic_values.into_iter()
-        .filter_map(|value| serde_json::from_value(value).ok()).collect();
+        .filter_map(|value| match serde_json::from_value(value) {
+            Ok(schematic) => Some(schematic),
+            Err(_) => {
+                rejected_schematic_rows += 1;
+                None
+            }
+        }).collect();
 
     let mut candidates: Vec<PiPlannerOption> = Vec::new();
     let mut relevant_type_ids = BTreeSet::new();
@@ -326,6 +336,34 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
             .total_cmp(&left.estimated_profit_per_hour_isk.unwrap_or(f64::NEG_INFINITY))
     });
 
+    // Explain why the production table is empty instead of showing a generic
+    // "no options" message. ESI makes extractor yield fields optional; when
+    // CCP omits qty_per_cycle, a trustworthy hourly P1 supply cannot be derived.
+    let planner_diagnostic = if options.is_empty() {
+        let extractor_count = extractions.len();
+        let missing_yield_count = extractions.iter().filter(|row| row.quantity_per_hour == 0).count();
+        if schematic_rows_total == 0 || schematics.is_empty() {
+            Some(format!(
+                "PI planner could not load the SDE schematic catalogue ({} rows received, {} parsed, {} rejected). Sync PI again while online; if this persists, the SDE response/cache is invalid.",
+                schematic_rows_total, schematics.len(), rejected_schematic_rows
+            ))
+        } else if extractor_count == 0 {
+            Some("ESI returned no extractor pins with product_type_id for these colonies. Open each planet in EVE, submit its extractor program, then run SYNC PI again.".to_string())
+        } else if missing_yield_count == extractor_count {
+            Some(format!(
+                "ESI returned {} extractor product(s), but none included a usable qty_per_cycle. EVE does not expose an hourly extraction yield in this snapshot, so the planner cannot safely calculate local P1 supply. Open each extractor program in EVE, submit/update it, then SYNC PI again.",
+                extractor_count
+            ))
+        } else {
+            Some(format!(
+                "Loaded {} SDE schematics ({} rejected) and {} extractor rows ({} with no hourly yield), but no local P0→P1→P2 recipe matched. The planner is withholding unsupported production estimates.",
+                schematics.len(), rejected_schematic_rows, extractor_count, missing_yield_count
+            ))
+        }
+    } else {
+        None
+    };
+
     let mut shopping: BTreeMap<(u64, u64, u32), PiShoppingLine> = BTreeMap::new();
     for option in options.iter().filter(|option| option.selected) {
         let key = (option.character_id, option.planet_id, option.purchased_p1_type_id);
@@ -350,7 +388,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
         options,
         extractions,
         shopping_list: shopping.into_values().collect(),
-        last_error: None,
+        last_error: planner_diagnostic,
     })
 }
 
