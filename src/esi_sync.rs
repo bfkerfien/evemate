@@ -64,7 +64,7 @@ impl EsiSyncService {
                     continue;
                 }
             };
-            let esi = match EsiClient::new(&tokens.access_token, &settings.esi_user_agent) {
+            let mut esi = match EsiClient::new(&tokens.access_token, &settings.esi_user_agent) {
                 Ok(esi) => esi,
                 Err(error) => {
                     failures.push(format!("{} ESI client: {error}", character.name));
@@ -73,7 +73,19 @@ impl EsiSyncService {
             };
 
             let last_id = newest_source_id(&wallet_entries, character.character_id, "character", "journal");
-            match esi.character_wallet_journal_since(character.character_id, last_id).await {
+            let journal_result = match esi.character_wallet_journal_since(character.character_id, last_id).await {
+                Err(error) if is_unauthorized(&error) => {
+                    match self.refresh_owner_client("character", character.character_id, client_id, &settings.esi_user_agent).await {
+                        Ok(refreshed) => {
+                            esi = refreshed;
+                            esi.character_wallet_journal_since(character.character_id, last_id).await
+                        }
+                        Err(refresh_error) => Err(EsiError::InvalidResponse(refresh_error.to_string())),
+                    }
+                }
+                result => result,
+            };
+            match journal_result {
                 Ok(journal) => {
                     let mapped = EsiClient::map_wallet_journal(
                         &journal, character.character_id, "character", "journal", None,
@@ -84,7 +96,19 @@ impl EsiSyncService {
                 Err(error) => failures.push(format!("{} wallet journal: {error}", character.name)),
             }
 
-            match esi.character_assets(character.character_id).await {
+            let asset_result = match esi.character_assets(character.character_id).await {
+                Err(error) if is_unauthorized(&error) => {
+                    match self.refresh_owner_client("character", character.character_id, client_id, &settings.esi_user_agent).await {
+                        Ok(refreshed) => {
+                            esi = refreshed;
+                            esi.character_assets(character.character_id).await
+                        }
+                        Err(refresh_error) => Err(EsiError::InvalidResponse(refresh_error.to_string())),
+                    }
+                }
+                result => result,
+            };
+            match asset_result {
                 Ok(remote_assets) => {
                     let mut mapped = EsiClient::map_assets(
                         &remote_assets, character.character_id, "character", Utc::now(),
@@ -121,7 +145,19 @@ impl EsiSyncService {
                         let last_id = newest_source_id(
                             &wallet_entries, corporation.corporation_id, "corporation", "journal_division_1",
                         );
-                        match esi.corporation_wallet_journal_since(corporation.corporation_id, 1, last_id).await {
+                        let journal_result = match esi.corporation_wallet_journal_since(corporation.corporation_id, 1, last_id).await {
+                            Err(error) if is_unauthorized(&error) => {
+                                match self.refresh_owner_client("corporation", corporation.corporation_id, client_id, &settings.esi_user_agent).await {
+                                    Ok(refreshed) => {
+                                        esi = refreshed;
+                                        esi.corporation_wallet_journal_since(corporation.corporation_id, 1, last_id).await
+                                    }
+                                    Err(refresh_error) => Err(EsiError::InvalidResponse(refresh_error.to_string())),
+                                }
+                            }
+                            result => result,
+                        };
+                        match journal_result {
                             Ok(journal) => {
                                 let mapped = EsiClient::map_wallet_journal(
                                     &journal, corporation.corporation_id, "corporation",
@@ -133,7 +169,19 @@ impl EsiSyncService {
                             Err(error) => failures.push(format!("{} wallet journal: {error}", corporation.name)),
                         }
 
-                        match esi.corporation_assets(corporation.corporation_id).await {
+                        let asset_result = match esi.corporation_assets(corporation.corporation_id).await {
+                            Err(error) if is_unauthorized(&error) => {
+                                match self.refresh_owner_client("corporation", corporation.corporation_id, client_id, &settings.esi_user_agent).await {
+                                    Ok(refreshed) => {
+                                        esi = refreshed;
+                                        esi.corporation_assets(corporation.corporation_id).await
+                                    }
+                                    Err(refresh_error) => Err(EsiError::InvalidResponse(refresh_error.to_string())),
+                                }
+                            }
+                            result => result,
+                        };
+                        match asset_result {
                             Ok(remote_assets) => {
                                 let mut mapped = EsiClient::map_assets(
                                     &remote_assets, corporation.corporation_id, "corporation", Utc::now(),
@@ -298,6 +346,20 @@ impl EsiSyncService {
         Ok(())
     }
 
+    async fn refresh_owner_client(
+        &self,
+        owner_kind: &str,
+        owner_id: u64,
+        client_id: &str,
+        user_agent: &str,
+    ) -> Result<EsiClient, SyncError> {
+        let token = EsiTokenVault::load(owner_kind, owner_id)?;
+        let refreshed = self.oauth.refresh(client_id, &token.refresh_token).await?;
+        self.oauth.verify_access_token(&refreshed.access_token, client_id).await?;
+        EsiTokenVault::store(owner_kind, owner_id, &refreshed)?;
+        Ok(EsiClient::new(&refreshed.access_token, user_agent)?)
+    }
+
     async fn usable_token(
         &self,
         owner_kind: &str,
@@ -390,6 +452,10 @@ impl EsiSyncService {
     }
 }
 
+
+fn is_unauthorized(error: &EsiError) -> bool {
+    matches!(error, EsiError::Http(request) if request.status().is_some_and(|status| status.as_u16() == 401))
+}
 
 fn resolve_root_location(index: usize, assets: &[AssetRecord]) -> Option<(i64, String)> {
     let asset = assets.get(index)?;
