@@ -85,6 +85,19 @@ impl PiService {
                     }
                     EsiTokenVault::store("character", character.character_id, &tokens)?;
                 }
+                let identity = self.oauth.verify_access_token(&tokens.access_token, client_id).await?;
+                if identity.character_id != character.character_id {
+                    return Err(PiError::Auth(EsiAuthError::InvalidResponse(format!(
+                        "stored EVE SSO token belongs to character {}, not {}; reconnect this character in Settings",
+                        identity.character_id, character.character_id
+                    ))));
+                }
+                if !identity.scopes.iter().any(|scope| scope == "esi-planets.manage_planets.v1") {
+                    return Err(PiError::Auth(EsiAuthError::InvalidResponse(format!(
+                        "{} is missing esi-planets.manage_planets.v1; reconnect this character in Settings and wait for EVE Mate's in-app connection confirmation",
+                        character.name
+                    ))));
+                }
                 let mut esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
                 let colonies = match esi.character_planets(character.character_id).await {
                     Ok(colonies) => colonies,
