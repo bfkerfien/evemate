@@ -340,17 +340,3 @@ fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
     rows
 }
 
-fn extracted_p1_types(detail: &Value) -> BTreeSet<u32> {
-    let mut result = BTreeSet::new();
-    let Some(pins) = detail.get("pins").and_then(Value::as_array) else { return result; };
-    for pin in pins {
-        let extractor = pin.get("extractor_details").or_else(|| pin.get("extractorDetails"));
-        let type_id = extractor.and_then(|value| value.get("product_type_id").or_else(|| value.get("productTypeID")))
-            .and_then(Value::as_u64)
-            .or_else(|| pin.get("product_type_id").and_then(Value::as_u64));
-        if let Some(type_id) = type_id.and_then(|id| u32::try_from(id).ok()) {
-            result.insert(type_id);
-        }
-    }
-    result
-}
