@@ -17,4 +17,4 @@ pub use pi::{PiError, PiPlanetSnapshot, PiService, PiSyncState};
 pub use storage::{AppStorage, StorageError};
 
 pub mod pi_planner;
-pub use pi_planner::{build_pi_planner, PiPlannerOption, PiPlannerResult, PiShoppingLine};
+pub use pi_planner::{build_pi_planner, PiExtraction, PiPlannerOption, PiPlannerResult, PiShoppingLine};
