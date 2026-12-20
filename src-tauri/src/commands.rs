@@ -538,8 +538,7 @@ pub fn set_pi_option_selected(
 }
 
 #[tauri::command]
-pub async fn sync_pi_now(storage: State<'_, Arc<AppStorage>>) -> Result<String, String> {
-    let service = PiService::new(Arc::clone(storage.inner())).map_err(err)?;
+pub async fn sync_pi_now(service: State<'_, Arc<PiService>>) -> Result<String, String> {
     let count = service.sync_once().await.map_err(err)?;
     let state = service.state().map_err(err)?;
     match state.last_error {
