@@ -18,7 +18,14 @@ piSyncButton?.addEventListener("click", async (event) => {
   button.textContent = "↻ SYNCING PI…";
   notice("PI sync started. Contacting EVE ESI for the three tracked characters…");
   try {
+    // Capture the persisted recipe choices before refreshing ESI snapshots.
+    // A PI sync must never clear the user's production selections.
+    const beforeSync = await invoke("get_pi_planner");
+    const selectedKeys = (beforeSync.options || []).filter(option => option.selected).map(option => option.key);
     const message = await invoke("sync_pi_now");
+    for (const key of selectedKeys) {
+      await invoke("set_pi_option_selected", { key, selected: true });
+    }
     notice(message, message.toLowerCase().includes("issues"));
     await loadPi();
   } catch (error) {
@@ -346,17 +353,18 @@ function renderPiPlanner(planner){
         planet_type:option.planet_type,
         type_name:option.purchased_p1_name,
         type_id:option.purchased_p1_type_id,
-        quantity_per_hour:0,
+        quantity16Days:0,
         jita_sell_price:option.jita_input_sell_price
       };
       shopping.set(key,line);
     }
-    line.quantity_per_hour+=Number(option.purchased_input_per_hour||0);
+    // Each selected recipe gets six AIFs: 6 × 40 P1/hour × 24 × 16.
+    // Do not derive this from extractor yield or divide facilities between recipes.
+    line.quantity16Days+=92160;
   }
   const lines=[...shopping.values()];
-  const productionHours=24*16;
   $("pi-shopping-table").innerHTML=lines.length?lines.map(line=>{
-    const quantity16Days=line.quantity_per_hour*productionHours;
+    const quantity16Days=line.quantity16Days;
     const cost=line.jita_sell_price==null?null:Number(line.jita_sell_price)*quantity16Days;
     return '<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc(line.planet_type)+' · '+esc(line.planet_id)+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(quantity16Days||0).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(cost==null?"No quote":esc(isk(cost)))+'</td></tr>';
   }).join(""):'<tr><td colspan="5" class="muted">Select production options above to build the 16-day shopping list.</td></tr>';
