@@ -26,6 +26,9 @@ pub struct PiPlannerOption {
     pub output_type_id: u32,
     pub output_name: String,
     pub cycle_time_seconds: u64,
+    pub facilities_assigned: u64,
+    pub output_per_hour_per_facility: u64,
+    pub purchased_input_per_hour_per_facility: u64,
     pub output_per_hour: u64,
     pub purchased_input_per_hour: u64,
     pub jita_output_buy_price: Option<f64>,
@@ -160,9 +163,11 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                 let (Some(extracted_qty), Some(purchased_qty)) = (extracted_row.quantity, purchased_row.quantity) else { continue; };
                 if extracted_qty == 0 || purchased_qty == 0 { continue; }
 
-                let batches_per_hour = 3600.0 / cycle_time as f64 * FACILITIES_PER_PLANET as f64;
-                let output_per_hour = (output_qty as f64 * batches_per_hour).floor() as u64;
-                let purchased_per_hour = (purchased_qty as f64 * batches_per_hour).ceil() as u64;
+                let batches_per_facility_per_hour = 3600.0 / cycle_time as f64;
+                let output_per_facility = (output_qty as f64 * batches_per_facility_per_hour).floor() as u64;
+                let purchased_per_facility = (purchased_qty as f64 * batches_per_facility_per_hour).ceil() as u64;
+                let output_per_hour = output_per_facility * FACILITIES_PER_PLANET;
+                let purchased_per_hour = purchased_per_facility * FACILITIES_PER_PLANET;
                 let key = format!("{}:{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id, extracted_id);
                 relevant_type_ids.insert(*extracted_id);
                 relevant_type_ids.insert(purchased_row.type_id);
@@ -183,12 +188,35 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                     purchased_p1_type_id: purchased_row.type_id,
                     output_type_id: output.type_id,
                     cycle_time_seconds: cycle_time,
+                    facilities_assigned: FACILITIES_PER_PLANET,
+                    output_per_hour_per_facility: output_per_facility,
+                    purchased_input_per_hour_per_facility: purchased_per_facility,
                     output_per_hour,
                     purchased_input_per_hour: purchased_per_hour,
                     selected: false,
                     ..PiPlannerOption::default()
                 });
             }
+        }
+    }
+
+    // The six AIFs are a per-planet total. When several selected recipes share a
+    // planet, divide those six facilities evenly across the selected options.
+    let mut selected_by_planet: BTreeMap<(u64, u64), Vec<usize>> = BTreeMap::new();
+    for (index, option) in candidates.iter().enumerate() {
+        if selected.contains(&option.key) {
+            selected_by_planet.entry((option.character_id, option.planet_id)).or_default().push(index);
+        }
+    }
+    for indices in selected_by_planet.values() {
+        let base = FACILITIES_PER_PLANET / indices.len() as u64;
+        let remainder = FACILITIES_PER_PLANET % indices.len() as u64;
+        for (position, index) in indices.iter().enumerate() {
+            let facilities = base + u64::from((position as u64) < remainder);
+            let option = &mut candidates[*index];
+            option.facilities_assigned = facilities;
+            option.output_per_hour = option.output_per_hour_per_facility * facilities;
+            option.purchased_input_per_hour = option.purchased_input_per_hour_per_facility * facilities;
         }
     }
 
