@@ -574,8 +574,15 @@ pub fn set_pi_option_selected(
 }
 
 #[tauri::command]
-pub async fn sync_pi_now(service: State<'_, Arc<PiService>>) -> Result<String, String> {
+pub async fn sync_pi_now(
+    service: State<'_, Arc<PiService>>,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<String, String> {
+    // Preserve the user's selected recipe keys across a manual/background PI
+    // refresh. The sync updates ESI snapshots only; selections remain local.
+    let selected_before: Vec<String> = storage.read("pi_selected_options.json").unwrap_or_default();
     let count = service.sync_once().await.map_err(err)?;
+    storage.write("pi_selected_options.json", &selected_before).map_err(err)?;
     let state = service.state().map_err(err)?;
     match state.last_error {
         Some(error) => Ok(format!("PI sync finished with issues. {count} planet(s) currently cached. {error}")),
