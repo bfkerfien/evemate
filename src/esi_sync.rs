@@ -121,8 +121,13 @@ impl EsiSyncService {
                     if let Err(error) = self.hydrate_asset_type_names(&esi, &mut mapped).await {
                         failures.push(format!("{} asset type enrichment: {error}", character.name));
                     }
-                    if let Err(error) = self.hydrate_asset_roots(&esi, &mut mapped).await {
-                        failures.push(format!("{} asset location enrichment: {error}", character.name));
+                    match self.hydrate_asset_roots(&esi, &mut mapped).await {
+                        Ok(unresolved) if unresolved > 0 => failures.push(format!(
+                            "{}: {unresolved} asset rows could not be mapped to a root solar system/region; structure access or missing parent containers may be responsible",
+                            character.name
+                        )),
+                        Err(error) => failures.push(format!("{} asset location enrichment: {error}", character.name)),
+                        _ => {}
                     }
                     summary.character_assets += mapped.len();
                     replace_owner_assets(&mut assets, character.character_id, "character", mapped);
@@ -192,8 +197,13 @@ impl EsiSyncService {
                                 if let Err(error) = self.hydrate_asset_type_names(&esi, &mut mapped).await {
                                     failures.push(format!("{} asset type enrichment: {error}", corporation.name));
                                 }
-                                if let Err(error) = self.hydrate_asset_roots(&esi, &mut mapped).await {
-                                    failures.push(format!("{} asset location enrichment: {error}", corporation.name));
+                                match self.hydrate_asset_roots(&esi, &mut mapped).await {
+                                    Ok(unresolved) if unresolved > 0 => failures.push(format!(
+                                        "{}: {unresolved} corporation asset rows could not be mapped to a root solar system/region; structure access or missing parent containers may be responsible",
+                                        corporation.name
+                                    )),
+                                    Err(error) => failures.push(format!("{} asset location enrichment: {error}", corporation.name)),
+                                    _ => {}
                                 }
                                 summary.corporation_assets = mapped.len();
                                 replace_owner_assets(&mut assets, corporation.corporation_id, "corporation", mapped);
@@ -299,7 +309,7 @@ impl EsiSyncService {
         &self,
         esi: &EsiClient,
         assets: &mut [AssetRecord],
-    ) -> Result<(), SyncError> {
+    ) -> Result<usize, SyncError> {
         let mut root_locations = std::collections::BTreeSet::new();
         for index in 0..assets.len() {
             if let Some(root) = resolve_root_location(index, assets) {
@@ -343,7 +353,7 @@ impl EsiSyncService {
                 }
             }
         }
-        Ok(())
+        Ok(assets.iter().filter(|asset| asset.root_region_id.is_none()).count())
     }
 
     async fn refresh_owner_client(
