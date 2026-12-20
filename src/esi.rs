@@ -233,16 +233,24 @@ impl EsiClient {
     }
 
     pub async fn universe_station_info(&self, station_id: u64) -> Result<EsiStationInfo, EsiError> {
-        let record = match self.get_sde_record("mapDenormalize", station_id).await {
-            Ok(record) => record,
-            Err(_) => self.get_sde_record("npcStations", station_id).await?,
-        };
+        let record = self.get_sde_record("npcStations", station_id).await?;
         let system_id = record.get("solarSystemID").and_then(serde_json::Value::as_u64)
             .ok_or_else(|| EsiError::InvalidResponse(format!("SDE station {station_id} has no solarSystemID")))?;
-        let name = sde_localized_string(
-            record.get("itemName").or_else(|| record.get("name")).or_else(|| record.get("stationName"))
-        ).unwrap_or_else(|| format!("Station {station_id}"));
+        let name = self.universe_name(station_id).await.ok().flatten()
+            .or_else(|| sde_localized_string(record.get("name")))
+            .unwrap_or_else(|| format!("Station {station_id}"));
         Ok(EsiStationInfo { name, system_id })
+    }
+
+    /// The dynamic /universe/names endpoint remains available for resolving in-game labels.
+    pub async fn universe_name(&self, item_id: u64) -> Result<Option<String>, EsiError> {
+        let url = format!("{}/universe/names/", self.base_url);
+        let response = self.http.post(url).json(&[item_id]).send().await?.error_for_status()?;
+        let rows: Vec<serde_json::Value> = response.json().await?;
+        Ok(rows.iter()
+            .find(|row| row.get("id").and_then(serde_json::Value::as_u64) == Some(item_id))
+            .and_then(|row| row.get("name").and_then(serde_json::Value::as_str))
+            .map(str::to_string))
     }
 
     pub async fn universe_structure_info(&self, structure_id: u64) -> Result<EsiStructureInfo, EsiError> {
