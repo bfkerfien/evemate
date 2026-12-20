@@ -1,0 +1,271 @@
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{collections::{BTreeMap, BTreeSet, HashMap}, thread};
+use thiserror::Error;
+
+use crate::{AppSettings, AppStorage, EsiClient, MarketPrice, PiPlanetSnapshot};
+
+const FACILITIES_PER_PLANET: u64 = 6;
+const MARKET_CACHE_SECONDS: i64 = 300;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PiPlannerOption {
+    pub key: String,
+    pub character_id: u64,
+    pub character_name: String,
+    pub planet_id: u64,
+    pub planet_type: String,
+    pub schematic_id: u64,
+    pub schematic_name: String,
+    pub extracted_p1_type_id: u32,
+    pub extracted_p1_name: String,
+    pub purchased_p1_type_id: u32,
+    pub purchased_p1_name: String,
+    pub output_type_id: u32,
+    pub output_name: String,
+    pub cycle_time_seconds: u64,
+    pub output_per_hour: u64,
+    pub purchased_input_per_hour: u64,
+    pub jita_output_buy_price: Option<f64>,
+    pub jita_input_sell_price: Option<f64>,
+    pub estimated_revenue_per_hour_isk: Option<f64>,
+    pub estimated_input_cost_per_hour_isk: Option<f64>,
+    pub estimated_profit_per_hour_isk: Option<f64>,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PiShoppingLine {
+    pub character_id: u64,
+    pub character_name: String,
+    pub planet_id: u64,
+    pub planet_type: String,
+    pub type_id: u32,
+    pub type_name: String,
+    pub quantity_per_hour: u64,
+    pub jita_sell_price: Option<f64>,
+    pub estimated_cost_per_hour_isk: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PiPlannerResult {
+    pub facilities_per_planet: u64,
+    pub options: Vec<PiPlannerOption>,
+    pub shopping_list: Vec<PiShoppingLine>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Schematic {
+    #[serde(rename = "schematicID")]
+    schematic_id: u64,
+    #[serde(rename = "schematicName")]
+    schematic_name: Option<String>,
+    #[serde(rename = "cycleTime")]
+    cycle_time: Option<u64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SchematicType {
+    #[serde(rename = "schematicID")]
+    schematic_id: u64,
+    #[serde(rename = "typeID")]
+    type_id: u32,
+    quantity: Option<u64>,
+    #[serde(rename = "isInput")]
+    is_input: Option<Value>,
+}
+
+#[derive(Debug, Error)]
+enum PlannerError {
+    #[error("storage: {0}")]
+    Storage(#[from] crate::StorageError),
+    #[error("ESI/SDE: {0}")]
+    Esi(#[from] crate::EsiError),
+}
+
+pub async fn build_pi_planner(storage: &AppStorage) -> Result<PiPlannerResult, String> {
+    build_inner(storage).await.map_err(|error| error.to_string())
+}
+
+async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerError> {
+    let settings: AppSettings = storage.read("settings.json")?;
+    let planets: Vec<PiPlanetSnapshot> = storage.read("pi_planets.json").unwrap_or_default();
+    let selected: Vec<String> = storage.read("pi_selected_options.json").unwrap_or_default();
+    let selected: BTreeSet<String> = selected.into_iter().collect();
+    let esi = EsiClient::public(&settings.esi_user_agent)?;
+
+    let schematics: Vec<Schematic> = esi.sde_table_jsonl("planetSchematics").await?
+        .into_iter().filter_map(|value| serde_json::from_value(value).ok()).collect();
+    let type_rows: Vec<SchematicType> = esi.sde_table_jsonl("planetSchematicsTypeMap").await?
+        .into_iter().filter_map(|value| serde_json::from_value(value).ok()).collect();
+
+    let mut by_schematic: HashMap<u64, Vec<SchematicType>> = HashMap::new();
+    for row in type_rows {
+        by_schematic.entry(row.schematic_id).or_default().push(row);
+    }
+
+    let mut candidates: Vec<PiPlannerOption> = Vec::new();
+    let mut relevant_type_ids = BTreeSet::new();
+    for planet in &planets {
+        let extracted = extracted_p1_types(&planet.detail);
+        if extracted.is_empty() { continue; }
+        for schematic in &schematics {
+            let Some(cycle_time) = schematic.cycle_time.filter(|value| *value > 0) else { continue; };
+            let rows = by_schematic.get(&schematic.schematic_id).cloned().unwrap_or_default();
+            let inputs: Vec<&SchematicType> = rows.iter().filter(|row| is_input(row.is_input.as_ref())).collect();
+            let outputs: Vec<&SchematicType> = rows.iter().filter(|row| !is_input(row.is_input.as_ref())).collect();
+            if inputs.len() != 2 || outputs.len() != 1 { continue; }
+            let output = outputs[0];
+            let Some(output_qty) = output.quantity.filter(|quantity| *quantity > 0) else { continue; };
+            for extracted_id in &extracted {
+                let Some(extracted_row) = inputs.iter().find(|row| row.type_id == *extracted_id) else { continue; };
+                let Some(purchased_row) = inputs.iter().find(|row| row.type_id != *extracted_id) else { continue; };
+                let (Some(extracted_qty), Some(purchased_qty)) = (extracted_row.quantity, purchased_row.quantity) else { continue; };
+                if extracted_qty == 0 || purchased_qty == 0 { continue; }
+
+                let batches_per_hour = 3600.0 / cycle_time as f64 * FACILITIES_PER_PLANET as f64;
+                let output_per_hour = (output_qty as f64 * batches_per_hour).floor() as u64;
+                let purchased_per_hour = (purchased_qty as f64 * batches_per_hour).ceil() as u64;
+                let key = format!("{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id);
+                relevant_type_ids.insert(*extracted_id);
+                relevant_type_ids.insert(purchased_row.type_id);
+                relevant_type_ids.insert(output.type_id);
+                candidates.push(PiPlannerOption {
+                    key,
+                    character_id: planet.character_id,
+                    character_name: planet.character_name.clone(),
+                    planet_id: planet.planet_id,
+                    planet_type: planet.planet_type.clone(),
+                    schematic_id: schematic.schematic_id,
+                    schematic_name: schematic.schematic_name.clone().unwrap_or_default(),
+                    extracted_p1_type_id: *extracted_id,
+                    purchased_p1_type_id: purchased_row.type_id,
+                    output_type_id: output.type_id,
+                    cycle_time_seconds: cycle_time,
+                    output_per_hour,
+                    purchased_input_per_hour: purchased_per_hour,
+                    selected: false,
+                    ..PiPlannerOption::default()
+                });
+            }
+        }
+    }
+
+    let mut type_names = HashMap::new();
+    for type_id in &relevant_type_ids {
+        if let Ok(info) = esi.universe_type_info(*type_id).await {
+            type_names.insert(*type_id, info.name);
+        }
+    }
+
+    let mut prices: Vec<MarketPrice> = storage.read("market_prices.json").unwrap_or_default();
+    let now = Utc::now();
+    for type_id in &relevant_type_ids {
+        let fresh = prices.iter().find(|price| price.type_id == *type_id)
+            .and_then(|price| price.updated_at)
+            .is_some_and(|updated| now.signed_duration_since(updated) < ChronoDuration::seconds(MARKET_CACHE_SECONDS));
+        if fresh { continue; }
+        if let Ok(quote) = esi.jita_market_quote(*type_id).await {
+            let name = type_names.get(type_id).cloned().unwrap_or_else(|| format!("Type {type_id}"));
+            let updated = MarketPrice {
+                type_id: *type_id,
+                type_name: name,
+                buy_price_isk: quote.best_buy_isk,
+                sell_price_isk: quote.best_sell_isk,
+                region_id: Some(quote.region_id),
+                updated_at: Some(quote.fetched_at),
+            };
+            if let Some(existing) = prices.iter_mut().find(|price| price.type_id == *type_id) {
+                *existing = updated;
+            } else {
+                prices.push(updated);
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+    storage.write("market_prices.json", &prices)?;
+
+    let mut options = Vec::new();
+    for mut option in candidates {
+        option.extracted_p1_name = type_names.get(&option.extracted_p1_type_id)
+            .cloned().unwrap_or_else(|| format!("Type {}", option.extracted_p1_type_id));
+        option.purchased_p1_name = type_names.get(&option.purchased_p1_type_id)
+            .cloned().unwrap_or_else(|| format!("Type {}", option.purchased_p1_type_id));
+        option.output_name = type_names.get(&option.output_type_id)
+            .cloned().unwrap_or_else(|| format!("Type {}", option.output_type_id));
+        option.selected = selected.contains(&option.key);
+
+        let output_price = prices.iter().find(|price| price.type_id == option.output_type_id)
+            .and_then(|price| price.buy_price_isk);
+        let input_price = prices.iter().find(|price| price.type_id == option.purchased_p1_type_id)
+            .and_then(|price| price.sell_price_isk);
+        option.jita_output_buy_price = output_price;
+        option.jita_input_sell_price = input_price;
+        option.estimated_revenue_per_hour_isk = output_price.map(|price| price * option.output_per_hour as f64);
+        option.estimated_input_cost_per_hour_isk = input_price.map(|price| price * option.purchased_input_per_hour as f64);
+        option.estimated_profit_per_hour_isk = match (option.estimated_revenue_per_hour_isk, option.estimated_input_cost_per_hour_isk) {
+            (Some(revenue), Some(cost)) => Some(revenue - cost),
+            _ => None,
+        };
+        options.push(option);
+    }
+    options.sort_by(|left, right| {
+        right.estimated_profit_per_hour_isk.unwrap_or(f64::NEG_INFINITY)
+            .total_cmp(&left.estimated_profit_per_hour_isk.unwrap_or(f64::NEG_INFINITY))
+    });
+
+    let mut shopping: BTreeMap<(u64, u64, u32), PiShoppingLine> = BTreeMap::new();
+    for option in options.iter().filter(|option| option.selected) {
+        let key = (option.character_id, option.planet_id, option.purchased_p1_type_id);
+        let line = shopping.entry(key).or_insert_with(|| PiShoppingLine {
+            character_id: option.character_id,
+            character_name: option.character_name.clone(),
+            planet_id: option.planet_id,
+            planet_type: option.planet_type.clone(),
+            type_id: option.purchased_p1_type_id,
+            type_name: option.purchased_p1_name.clone(),
+            jita_sell_price: option.jita_input_sell_price,
+            ..PiShoppingLine::default()
+        });
+        line.quantity_per_hour = line.quantity_per_hour.saturating_add(option.purchased_input_per_hour);
+    }
+    for line in shopping.values_mut() {
+        line.estimated_cost_per_hour_isk = line.jita_sell_price.map(|price| price * line.quantity_per_hour as f64);
+    }
+
+    Ok(PiPlannerResult {
+        facilities_per_planet: FACILITIES_PER_PLANET,
+        options,
+        shopping_list: shopping.into_values().collect(),
+        last_error: None,
+    })
+}
+
+fn is_input(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::Bool(value)) => *value,
+        Some(Value::Number(value)) => value.as_i64().unwrap_or_default() != 0,
+        Some(Value::String(value)) => value == "1" || value.eq_ignore_ascii_case("true"),
+        _ => false,
+    }
+}
+
+fn extracted_p1_types(detail: &Value) -> BTreeSet<u32> {
+    let mut result = BTreeSet::new();
+    let Some(pins) = detail.get("pins").and_then(Value::as_array) else { return result; };
+    for pin in pins {
+        let extractor = pin.get("extractor_details").or_else(|| pin.get("extractorDetails"));
+        let type_id = extractor.and_then(|value| value.get("product_type_id").or_else(|| value.get("productTypeID")))
+            .and_then(Value::as_u64)
+            .or_else(|| pin.get("product_type_id").and_then(Value::as_u64));
+        if let Some(type_id) = type_id.and_then(|id| u32::try_from(id).ok()) {
+            result.insert(type_id);
+        }
+    }
+    result
+}
