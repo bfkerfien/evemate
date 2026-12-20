@@ -141,7 +141,7 @@ impl EsiSyncService {
             };
             if let Some(tokens) = tokens {
                 match EsiClient::new(&tokens.access_token, &settings.esi_user_agent) {
-                    Ok(esi) => {
+                    Ok(mut esi) => {
                         let last_id = newest_source_id(
                             &wallet_entries, corporation.corporation_id, "corporation", "journal_division_1",
                         );
