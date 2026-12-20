@@ -83,6 +83,20 @@ function renderAssets(){
   ].map(([k,v])=>`<div class="metric-card"><div class="metric-label">${esc(k)}</div><div class="metric-value">${esc(v)}</div></div>`).join("");
   $("assets-table").innerHTML=a.lines.length?a.lines.map(x=>`<tr><td>${esc(x.owner_name||x.owner_kind)}</td><td>${esc(x.location_name)}</td><td>${esc(x.type_name)}</td><td class="number">${Number(x.quantity).toLocaleString()}</td><td class="number">${x.price_available?esc(isk(x.unit_price_isk)):'No quote'}</td><td class="number positive">${esc(isk(x.total_value_isk))}</td></tr>`).join(""):'<tr><td colspan="6" class="muted">No qualifying Pochven assets have been synchronized or valued yet.</td></tr>';
 }
+$("asset-sync-button")?.addEventListener("click",async()=>{
+  const button=$("asset-sync-button");
+  button.disabled=true;
+  try {
+    notice(await invoke("sync_now"));
+    await loadDashboard();
+    renderAssets();
+    await loadAssetDiagnostics();
+  } catch(error) {
+    notice("Asset sync failed: "+String(error),true);
+  } finally {
+    button.disabled=false;
+  }
+});
 async function loadAssetDiagnostics(){
   const d=await invoke("get_asset_sync_diagnostics");
   const status=d.last_error?"Last sync reported errors: "+d.last_error:
