@@ -462,7 +462,7 @@ $logDir = Join-Path $env:LOCALAPPDATA 'EVE Mate'
 $logPath = Join-Path $logDir 'update.log'
 try {
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-    "Updater started: $(Get-Date -Format o)" | Set-Content -LiteralPath $logPath -Encoding UTF8
+    "Updater started: $(Get-Date -Format o)" | Add-Content -LiteralPath $logPath -Encoding UTF8
     "Installer: $InstallerPath" | Add-Content -LiteralPath $logPath -Encoding UTF8
     "App: $AppPath; PID: $AppPid" | Add-Content -LiteralPath $logPath -Encoding UTF8
 
@@ -497,6 +497,7 @@ try {
     "Relaunch command submitted." | Add-Content -LiteralPath $logPath -Encoding UTF8
 } catch {
     try {
+        "UPDATE FAILED: $(Get-Date -Format o)" | Add-Content -LiteralPath $logPath -Encoding UTF8
         ($_ | Out-String) | Add-Content -LiteralPath $logPath -Encoding UTF8
     } catch {}
 } finally {
@@ -505,7 +506,25 @@ try {
 }
 "#;
         tokio::fs::write(&helper_path, helper).await.map_err(err)?;
-        let mut command = std::process::Command::new("powershell.exe");
+        // Write diagnostics before launching the detached helper so failures
+        // in process creation cannot leave the user without an update log.
+        let log_dir = std::env::var_os("LOCALAPPDATA")
+            .map(std::path::PathBuf::from)
+            .ok_or("Windows LOCALAPPDATA environment variable is missing.")?
+            .join("EVE Mate");
+        tokio::fs::create_dir_all(&log_dir).await.map_err(err)?;
+        let log_path = log_dir.join("update.log");
+        tokio::fs::write(
+            &log_path,
+            format!("Update handoff prepared: {}\\nInstaller: {}\\nApp: {}\\n", stamp, installer_path.display(), app_path.display()),
+        ).await.map_err(err)?;
+
+        let powershell = std::env::var_os("SystemRoot")
+            .map(std::path::PathBuf::from)
+            .map(|root| root.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe"))
+            .filter(|path| path.exists())
+            .unwrap_or_else(|| std::path::PathBuf::from("powershell.exe"));
+        let mut command = std::process::Command::new(powershell);
         command.args([
             "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
             "-ExecutionPolicy", "Bypass", "-File",
@@ -517,8 +536,11 @@ try {
         .arg(&installer_path)
         .arg("-AppPath")
         .arg(&app_path)
-        .creation_flags(0x08000000); // CREATE_NO_WINDOW
-        command.spawn().map_err(err)?;
+        // Detached process flags keep the updater alive after EVE Mate exits.
+        .creation_flags(0x00000008 | 0x00000200 | 0x08000000);
+        command.spawn().map_err(|error| {
+            format!("Could not launch the Windows update helper. Diagnostic log: {}. Error: {}", log_path.display(), error)
+        })?;
         app.exit(0);
     }
     #[cfg(not(windows))]

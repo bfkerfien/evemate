@@ -1,6 +1,6 @@
 [package]
 name = "evemate-desktop"
-version = "0.1.20"
+version = "0.1.21"
 description = "EVE Mate standalone desktop application"
 authors = ["EVE Mate"]
 edition = "2021"
