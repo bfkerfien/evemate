@@ -123,12 +123,16 @@ impl EsiSyncService {
                     }
                     match self.hydrate_asset_roots(&esi, &mut mapped).await {
                         Ok(unresolved) if unresolved > 0 => failures.push(format!(
-                            "{}: {unresolved} asset rows could not be mapped to a root solar system/region; structure access or missing parent containers may be responsible",
+                            "{}: {unresolved} asset rows still have no resolved root solar system/region; check ESI structure access and missing parent-container rows",
                             character.name
                         )),
                         Err(error) => failures.push(format!("{} asset location enrichment: {error}", character.name)),
                         _ => {}
                     }
+                    // ESI can temporarily deny structure lookups or omit parent
+                    // containers. Retain a previously resolved location for the same
+                    // asset instead of making known Pochven assets disappear.
+                    preserve_asset_root_metadata(&assets, &mut mapped, character.character_id, "character");
                     summary.character_assets += mapped.len();
                     replace_owner_assets(&mut assets, character.character_id, "character", mapped);
                 }
@@ -199,12 +203,13 @@ impl EsiSyncService {
                                 }
                                 match self.hydrate_asset_roots(&esi, &mut mapped).await {
                                     Ok(unresolved) if unresolved > 0 => failures.push(format!(
-                                        "{}: {unresolved} corporation asset rows could not be mapped to a root solar system/region; structure access or missing parent containers may be responsible",
+                                        "{}: {unresolved} corporation asset rows still have no resolved root solar system/region; check ESI structure access and missing parent-container rows",
                                         corporation.name
                                     )),
                                     Err(error) => failures.push(format!("{} asset location enrichment: {error}", corporation.name)),
                                     _ => {}
                                 }
+                                preserve_asset_root_metadata(&assets, &mut mapped, corporation.corporation_id, "corporation");
                                 summary.corporation_assets = mapped.len();
                                 replace_owner_assets(&mut assets, corporation.corporation_id, "corporation", mapped);
                             }
@@ -539,6 +544,31 @@ fn merge_wallet_entries(existing: &mut Vec<WalletEntry>, incoming: Vec<WalletEnt
     }
 
     existing.sort_by_key(|entry| entry.date);
+}
+
+fn preserve_asset_root_metadata(
+    existing: &[AssetRecord],
+    incoming: &mut [AssetRecord],
+    owner_id: u64,
+    owner_kind: &str,
+) {
+    let previous: HashMap<u64, &AssetRecord> = existing.iter()
+        .filter(|asset| asset.owner_id == owner_id && asset.owner_kind == owner_kind)
+        .map(|asset| (asset.item_id, asset))
+        .collect();
+
+    for asset in incoming {
+        if asset.root_region_id.is_some() {
+            continue;
+        }
+        if let Some(old) = previous.get(&asset.item_id) {
+            if old.root_region_id.is_some() {
+                asset.root_location_id = old.root_location_id;
+                asset.root_location_name = old.root_location_name.clone();
+                asset.root_region_id = old.root_region_id;
+            }
+        }
+    }
 }
 
 fn replace_owner_assets(
