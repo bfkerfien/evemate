@@ -212,7 +212,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
         let base = FACILITIES_PER_PLANET / indices.len() as u64;
         let remainder = FACILITIES_PER_PLANET % indices.len() as u64;
         for (position, index) in indices.iter().enumerate() {
-            let facilities = base + u64::from((position as u64) < remainder);
+            let facilities = base + if (position as u64) < remainder { 1 } else { 0 };
             let option = &mut candidates[*index];
             option.facilities_assigned = facilities;
             option.output_per_hour = option.output_per_hour_per_facility * facilities;
