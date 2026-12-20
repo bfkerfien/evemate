@@ -6,6 +6,8 @@ let corporation = null;
 let settings = null;
 let sessions = [];
 let currentPiPlanets = [];
+let currentPiPlanner = null;
+let currentPiCharacterId = null;
 // Register the PI action before the rest of the page initialization. This keeps
 // the button responsive even if an unrelated dashboard initializer fails later.
 let piSelectionWrites = Promise.resolve();
@@ -298,22 +300,7 @@ async function checkForUpdatesOnLaunch(){
   }
 }
 
-(async()=>{
-  // Check GitHub before any dashboard, finance, or ESI-dependent startup work.
-  await checkForUpdatesOnLaunch();
 
-  // A local data/finance error must not prevent the other startup view from loading.
-  try {
-    await loadDashboard();
-  } catch(e) {
-    notice("Dashboard could not load: "+String(e),true);
-  }
-  try {
-    await loadSessions();
-  } catch(e) {
-    notice("ISK per Hour could not load: "+String(e),true);
-  }
-})();
 
 function piExpiry(detail){
   const pins=Array.isArray(detail&&detail.pins)?detail.pins:[];
@@ -327,8 +314,6 @@ function piCountdown(expiry){
   const hours=Math.floor(ms/3600000),days=Math.floor(hours/24),mins=Math.floor((ms%3600000)/60000);
   return days?days+"d "+(hours%24)+"h":hours+"h "+mins+"m";
 }
-let currentPiPlanner=null;
-let currentPiCharacterId=null;
 function piPlanetLabel(p){return [p.planet_name,p.planet_type].filter(Boolean).join(" ")||"Unknown planet";}
 function renderPiPlanner(planner){
   currentPiPlanner=planner;
@@ -421,3 +406,19 @@ $("pi-options-table")?.addEventListener("change",async event=>{
   }
 });
 
+(async()=>{
+  // Check GitHub before any dashboard, finance, or ESI-dependent startup work.
+  await checkForUpdatesOnLaunch();
+
+  // A local data/finance error must not prevent the other startup view from loading.
+  try {
+    await loadDashboard();
+  } catch(e) {
+    notice("Dashboard could not load: "+String(e),true);
+  }
+  try {
+    await loadSessions();
+  } catch(e) {
+    notice("ISK per Hour could not load: "+String(e),true);
+  }
+})();
