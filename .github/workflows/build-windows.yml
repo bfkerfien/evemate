@@ -57,8 +57,21 @@ jobs:
           $version = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "([0-9.]+)"').Matches[0].Groups[1].Value
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
+      - name: Check whether this commit is still the latest main revision
+        id: latest_main
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          $remote = git ls-remote origin refs/heads/main
+          $latest = ($remote -split '\\s+')[0]
+          if ($latest -eq '${{ github.sha }}') {
+            "is_latest=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "is_latest=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
       - name: Publish versioned GitHub release
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        if: (github.ref == 'refs/heads/main' && steps.latest_main.outputs.is_latest == 'true') || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.app_version.outputs.version) }}
