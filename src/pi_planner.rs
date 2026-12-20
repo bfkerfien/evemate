@@ -220,6 +220,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
         }
     }
 
+    storage.write("pi_market_type_ids.json", &market_type_ids.iter().copied().collect::<Vec<_>>())?;
     let mut metadata: Vec<TypeMetadata> = storage.read("type_names.json").unwrap_or_default();
     let mut type_names: HashMap<u32, String> = metadata.iter()
         .map(|item| (item.type_id, item.name.clone())).collect();
