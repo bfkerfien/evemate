@@ -3,7 +3,7 @@ use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
     EsiTokenSet, EsiTokenVault, FinanceDashboard, FinanceService, IskHourSession,
-    LocalOAuthCallbackListener, PiPlanetSnapshot, PiService, PiSyncState, SessionTotals, ShipPerformance, SiteEvent, WalletEntry, WorkerState,
+    LocalOAuthCallbackListener, PiPlanetSnapshot, PiPlannerResult, PiService, PiSyncState, SessionTotals, ShipPerformance, SiteEvent, WalletEntry, WorkerState,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -436,6 +436,31 @@ pub fn get_pi_planets(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<PiPlane
 #[tauri::command]
 pub fn get_pi_sync_state(storage: State<'_, Arc<AppStorage>>) -> Result<PiSyncState, String> {
     PiService::new(Arc::clone(storage.inner())).map_err(err)?.state().map_err(err)
+}
+
+#[tauri::command]
+pub async fn get_pi_planner(storage: State<'_, Arc<AppStorage>>) -> Result<PiPlannerResult, String> {
+    evemate::build_pi_planner(storage.inner()).await
+}
+
+#[tauri::command]
+pub fn set_pi_option_selected(
+    key: String,
+    selected: bool,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<(), String> {
+    if key.split(':').count() != 4 || key.len() > 160 {
+        return Err("Invalid PI production option key.".into());
+    }
+    let mut selections: Vec<String> = storage.read("pi_selected_options.json").unwrap_or_default();
+    if selected {
+        if !selections.iter().any(|existing| existing == &key) {
+            selections.push(key);
+        }
+    } else {
+        selections.retain(|existing| existing != &key);
+    }
+    storage.write("pi_selected_options.json", &selections).map_err(err)
 }
 
 #[tauri::command]
