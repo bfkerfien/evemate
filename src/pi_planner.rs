@@ -127,9 +127,8 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                 storage.write("pi_sde_schematics.json", &schematic_values)?;
                 storage.write("pi_sde_cache_updated.json", &Some(Utc::now()))?;
             }
-            Err(error) if !schematic_values.is_empty() => {
+            Err(_error) if !schematic_values.is_empty() => {
                 // Keep the last known-good flatfile catalogue during a temporary SDE outage.
-                let _ = error;
             }
             Err(error) => return Err(PlannerError::Esi(error)),
         }
