@@ -15,3 +15,6 @@ pub use finance_service::{FinanceDashboard, FinanceService, FinanceServiceError}
 pub use models::*;
 pub use pi::{PiError, PiPlanetSnapshot, PiService, PiSyncState};
 pub use storage::{AppStorage, StorageError};
+
+pub mod pi_planner;
+pub use pi_planner::{build_pi_planner, PiPlannerOption, PiPlannerResult, PiShoppingLine};
