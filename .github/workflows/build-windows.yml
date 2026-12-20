@@ -25,6 +25,14 @@ jobs:
       - name: Generate Windows icons
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icon.ps1
 
+      - name: Cache Tauri CLI installation
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\\.cargo\\bin
+            ~\\.cargo\\registry
+          key: windows-tauri-cli-v2-${{ runner.os }}
+
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
