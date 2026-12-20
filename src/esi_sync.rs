@@ -552,7 +552,7 @@ fn preserve_asset_root_metadata(
     owner_id: u64,
     owner_kind: &str,
 ) {
-    let previous: HashMap<u64, &AssetRecord> = existing.iter()
+    let previous: HashMap<i64, &AssetRecord> = existing.iter()
         .filter(|asset| asset.owner_id == owner_id && asset.owner_kind == owner_kind)
         .map(|asset| (asset.item_id, asset))
         .collect();
