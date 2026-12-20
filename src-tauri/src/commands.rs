@@ -488,6 +488,14 @@ pub fn set_pi_option_selected(
     let mut selections: Vec<String> = storage.read("pi_selected_options.json").unwrap_or_default();
     if selected {
         if !selections.iter().any(|existing| existing == &key) {
+            let parts: Vec<&str> = key.split(':').collect();
+            let planet_prefix = format!("{}:{}:", parts[0], parts[1]);
+            let selected_for_planet = selections.iter()
+                .filter(|existing| existing.starts_with(&planet_prefix))
+                .count();
+            if selected_for_planet >= 6 {
+                return Err("A planet has six Advanced Industry Facilities. Select no more than six production options on that planet.".into());
+            }
             selections.push(key);
         }
     } else {
