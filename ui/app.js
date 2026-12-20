@@ -248,11 +248,7 @@ async function checkForUpdatesOnLaunch(){
       notice(`EVE Mate ${update.latest_version} is available, but its Windows installer has not been published yet.`);
       return;
     }
-    const accepted = window.confirm(
-      `EVE Mate ${update.latest_version} is available (you have ${update.current_version}).\n\nInstall the update now? EVE Mate will close and the installer will update the app.`
-    );
-    if (!accepted) return;
-    notice(`Downloading EVE Mate ${update.latest_version}...`);
+    notice(`EVE Mate ${update.latest_version} is available. Downloading and installing automatically...`);
     await invoke("install_app_update", { installerUrl: update.installer_url });
   } catch (error) {
     console.warn("EVE Mate update check failed:", error);
