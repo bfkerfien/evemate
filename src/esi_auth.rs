@@ -148,7 +148,7 @@ async fn parse_callback_request(stream: &mut TcpStream) -> Result<(String, Strin
         .ok_or_else(|| EsiAuthError::InvalidResponse("SSO callback did not contain an authorization code".into()))?;
     let state = query.get("state").cloned()
         .ok_or_else(|| EsiAuthError::InvalidResponse("SSO callback did not contain state".into()))?;
-    respond_to_callback(stream, 200, "EVE SSO complete. You may close this tab and return to EVE Mate.").await?;
+    respond_to_callback(stream, 200, "EVE SSO response received. Return to EVE Mate and wait for its connection confirmation before closing the app.").await?;
     Ok((code, state))
 }
 
