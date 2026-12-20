@@ -458,6 +458,7 @@ param(
     [Parameter(Mandatory=$true)][string]$AppPath
 )
 $ErrorActionPreference = 'Stop'
+$updateSucceeded = $false
 $logDir = Join-Path $env:LOCALAPPDATA 'EVE Mate'
 $logPath = Join-Path $logDir 'update.log'
 try {
@@ -466,15 +467,14 @@ try {
     "Installer: $InstallerPath" | Add-Content -LiteralPath $logPath -Encoding UTF8
     "App: $AppPath; PID: $AppPid" | Add-Content -LiteralPath $logPath -Encoding UTF8
 
-    # Wait for the current instance to release its installed files.
-    $deadline = (Get-Date).AddSeconds(15)
+    # Wait for Tauri to close before touching the installed executable.
+    # The app requests a normal exit after this detached helper is launched.
+    $deadline = (Get-Date).AddSeconds(60)
     while ((Get-Process -Id $AppPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 300
+        Start-Sleep -Milliseconds 250
     }
-    # Tauri can return from the exit request before Windows releases the process.
-    # Force-close only the original PID so NSIS can replace the executable.
     if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {
-        "Grace period elapsed; stopping original EVE Mate process." | Add-Content -LiteralPath $logPath -Encoding UTF8
+        "App did not exit within 60 seconds; stopping only original PID $AppPid." | Add-Content -LiteralPath $logPath -Encoding UTF8
         Stop-Process -Id $AppPid -Force -ErrorAction Stop
         Start-Sleep -Seconds 2
     }
@@ -486,23 +486,31 @@ try {
     $installer = Start-Process -FilePath $InstallerPath -ArgumentList '/S' -Wait -PassThru
     "Installer exit code: $($installer.ExitCode)" | Add-Content -LiteralPath $logPath -Encoding UTF8
     if ($installer.ExitCode -ne 0) {
-        throw "EVE Mate installer failed with exit code $($installer.ExitCode)."
+        throw "EVE Mate installer failed with exit code $($installer.ExitCode). Installer retained at $InstallerPath."
     }
 
-    if (-not (Test-Path -LiteralPath $AppPath)) {
-        throw "Installation completed, but the application executable was not found at $AppPath."
+    $verifyDeadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $AppPath) -and (Get-Date) -lt $verifyDeadline) {
+        Start-Sleep -Milliseconds 500
     }
-    "Update installed; relaunching EVE Mate." | Add-Content -LiteralPath $logPath -Encoding UTF8
-    Start-Process -FilePath $AppPath
-    "Relaunch command submitted." | Add-Content -LiteralPath $logPath -Encoding UTF8
+    if (-not (Test-Path -LiteralPath $AppPath)) {
+        throw "Installer returned success, but the application executable was not found at $AppPath. Installer retained at $InstallerPath."
+    }
+    "Installer completed; launching $AppPath." | Add-Content -LiteralPath $logPath -Encoding UTF8
+    $launched = Start-Process -FilePath $AppPath -PassThru
+    "Relaunch succeeded; new PID: $($launched.Id)" | Add-Content -LiteralPath $logPath -Encoding UTF8
+    $updateSucceeded = $true
 } catch {
     try {
         "UPDATE FAILED: $(Get-Date -Format o)" | Add-Content -LiteralPath $logPath -Encoding UTF8
         ($_ | Out-String) | Add-Content -LiteralPath $logPath -Encoding UTF8
     } catch {}
 } finally {
-    Remove-Item -LiteralPath $InstallerPath -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+    if ($updateSucceeded) {
+        Remove-Item -LiteralPath $InstallerPath -Force -ErrorAction SilentlyContinue
+    } else {
+        "Installer/helper retained for diagnosis. Installer: $InstallerPath; helper: $PSCommandPath" | Add-Content -LiteralPath $logPath -Encoding UTF8
+    }
 }
 "#;
         tokio::fs::write(&helper_path, helper).await.map_err(err)?;
