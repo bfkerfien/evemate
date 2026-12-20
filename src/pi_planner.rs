@@ -201,8 +201,8 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     let now = Utc::now();
     for type_id in &relevant_type_ids {
         let fresh = prices.iter().find(|price| price.type_id == *type_id)
-            .and_then(|price| price.updated_at)
-            .is_some_and(|updated| now.signed_duration_since(updated) < ChronoDuration::seconds(MARKET_CACHE_SECONDS));
+            .and_then(|price| price.updated_at.as_ref())
+            .is_some_and(|updated| now.signed_duration_since(*updated) < ChronoDuration::seconds(MARKET_CACHE_SECONDS));
         if fresh { continue; }
         if let Ok(quote) = esi.jita_market_quote(*type_id).await {
             let name = type_names.get(type_id).cloned().unwrap_or_else(|| format!("Type {type_id}"));
