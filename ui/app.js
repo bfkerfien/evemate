@@ -7,6 +7,29 @@ let settings = null;
 let sessions = [];
 let currentPiPlanets = [];
 
+// Register the PI action before the rest of the page initialization. This keeps
+// the button responsive even if an unrelated dashboard initializer fails later.
+const piSyncButton = $("pi-sync-button");
+piSyncButton?.addEventListener("click", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = "↻ SYNCING PI…";
+  notice("PI sync started. Contacting EVE ESI for the three tracked characters…");
+  try {
+    const message = await invoke("sync_pi_now");
+    notice(message, message.toLowerCase().includes("issues"));
+    await loadPi();
+  } catch (error) {
+    notice("PI sync failed: " + String(error), true);
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+});
+
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
 }
@@ -347,21 +370,4 @@ $("pi-options-table")?.addEventListener("change",async event=>{
     checkbox.disabled=false;
   }
 });
-$("pi-sync-button")?.addEventListener("click",async()=>{
-  const button=$("pi-sync-button");
-  if(!button||button.disabled)return;
-  const original=button.textContent;
-  button.disabled=true;
-  button.textContent="↻ SYNCING PI…";
-  notice("Synchronizing PI colonies for Ipowimo, Turaneau's Ghost and Miela Morgan. This can take a little while.");
-  try{
-    const message=await invoke("sync_pi_now");
-    notice(message,message.toLowerCase().includes("issues"));
-    await loadPi();
-  }catch(error){
-    notice("PI sync failed: "+String(error),true);
-  }finally{
-    button.disabled=false;
-    button.textContent=original;
-  }
-});
+
