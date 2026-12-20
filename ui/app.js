@@ -5,6 +5,7 @@ let characters = [];
 let corporation = null;
 let settings = null;
 let sessions = [];
+let currentPiPlanets = [];
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
@@ -268,6 +269,19 @@ function piCountdown(expiry){
 }
 function renderPiPlanner(planner){
   const options=planner.options||[];
+  const extractionMap=new Map();
+  for(const row of (planner.extractions||[])){
+    const key=String(row.character_id)+":"+String(row.planet_id);
+    if(!extractionMap.has(key))extractionMap.set(key,[]);
+    extractionMap.get(key).push(row);
+  }
+  $("pi-planets-table").innerHTML=currentPiPlanets.length?currentPiPlanets.map(p=>{
+    const expiry=piExpiry(p.detail);
+    const status=expiry&&expiry<=Date.now()?"Expired":expiry&&expiry-Date.now()<86400000?"Attention":"Running / no expiry";
+    const extracted=extractionMap.get(String(p.character_id)+":"+String(p.planet_id))||[];
+    const extractedText=extracted.length?extracted.map(row=>esc(row.type_name)+" ("+Number(row.quantity_per_hour||0).toLocaleString()+"/hr)").join("<br>"):"No active extractor";
+    return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(p.planet_type)+' · '+esc(p.planet_id)+'</td><td>'+esc(p.solar_system_id)+'</td><td class="number">'+Number(p.num_pins||0)+'</td><td>'+extractedText+'</td><td>'+esc(piCountdown(expiry))+'</td><td><span class="pill">'+esc(status)+'</span></td></tr>';
+  }).join(""):'<tr><td colspan="7" class="muted">No PI colonies found.</td></tr>';
   $("pi-options-table").innerHTML=options.length?options.map(option=>{
     const profit=option.estimated_profit_per_hour_isk;
     const profitText=profit==null?"No Jita quote":isk(profit);
@@ -280,6 +294,7 @@ function renderPiPlanner(planner){
 async function loadPi(){
   const results=await Promise.all([invoke("get_pi_planets"),invoke("get_pi_sync_state")]);
   const planets=results[0],state=results[1];
+  currentPiPlanets=planets;
   $("pi-planet-count").textContent=planets.length;
   const expiring=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e>Date.now()&&e-Date.now()<86400000;}).length;
   const expired=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e<=Date.now();}).length;
@@ -290,7 +305,7 @@ async function loadPi(){
   $("pi-planets-table").innerHTML=planets.length?planets.map(p=>{
     const e=piExpiry(p.detail),status=e&&e<=Date.now()?"Expired":e&&e-Date.now()<86400000?"Attention":"Running / no expiry";
     return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(p.planet_type)+' · '+esc(p.planet_id)+'</td><td>'+esc(p.solar_system_id)+'</td><td class="number">'+Number(p.num_pins||0)+'</td><td>'+esc(piCountdown(e))+'</td><td><span class="pill">'+esc(status)+'</span></td></tr>';
-  }).join(""):'<tr><td colspan="6" class="muted">No PI colonies found. Connect each character with the PI ESI permission, then sync.</td></tr>';
+  }).join(""):'<tr><td colspan="7" class="muted">No PI colonies found. Connect each character with the PI ESI permission, then sync.</td></tr>';
   if(state.last_error)notice("PI sync error: "+state.last_error,true);
   try {
     const planner=await invoke("get_pi_planner");
