@@ -6,6 +6,8 @@ use thiserror::Error;
 
 use crate::{AppSettings, AppStorage, EsiAuthError, EsiClient, EsiError, EsiOAuthClient, EsiTokenVault};
 
+const PI_TRACKED_CHARACTER_IDS: [u64; 3] = [1193179227, 2113434059, 95319780];
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct PiPlanetSnapshot {
@@ -64,9 +66,13 @@ impl PiService {
         let client_id = settings.esi_client_id.as_deref().ok_or(PiError::MissingClientId)?;
         let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
         let mut snapshots: Vec<PiPlanetSnapshot> = self.storage.read("pi_planets.json").unwrap_or_default();
+        snapshots.retain(|snapshot| PI_TRACKED_CHARACTER_IDS.contains(&snapshot.character_id));
         let mut errors = Vec::new();
+        let tracked_characters: Vec<&crate::CharacterRecord> = characters.iter()
+            .filter(|character| character.enabled && PI_TRACKED_CHARACTER_IDS.contains(&character.character_id))
+            .collect();
 
-        for character in characters.iter().filter(|c| c.enabled && c.character_id > 0) {
+        for character in tracked_characters.iter().copied() {
             let result: Result<Vec<PiPlanetSnapshot>, PiError> = async {
                 let mut tokens = EsiTokenVault::load("character", character.character_id)?;
                 if tokens.is_expired_or_near_expiry() {
@@ -132,8 +138,8 @@ impl PiService {
             }
         }
 
-        if characters.iter().all(|c| !c.enabled || c.character_id == 0) {
-            errors.push("No enabled characters with valid character IDs are configured. Add the three characters in Settings first.".into());
+        if tracked_characters.is_empty() {
+            errors.push("No enabled tracked PI characters are connected. Enable Ipowimo, Turaneau's Ghost, and Miela Morgan in Settings.".into());
         }
 
         let count = snapshots.len();
