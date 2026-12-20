@@ -233,10 +233,15 @@ impl EsiClient {
     }
 
     pub async fn universe_station_info(&self, station_id: u64) -> Result<EsiStationInfo, EsiError> {
-        let record = self.get_sde_record("npcStations", station_id).await?;
+        let record = match self.get_sde_record("mapDenormalize", station_id).await {
+            Ok(record) => record,
+            Err(_) => self.get_sde_record("npcStations", station_id).await?,
+        };
         let system_id = record.get("solarSystemID").and_then(serde_json::Value::as_u64)
             .ok_or_else(|| EsiError::InvalidResponse(format!("SDE station {station_id} has no solarSystemID")))?;
-        let name = sde_localized_string(record.get("name").or_else(|| record.get("stationName"))).unwrap_or_else(|| format!("Station {station_id}"));
+        let name = sde_localized_string(
+            record.get("itemName").or_else(|| record.get("name")).or_else(|| record.get("stationName"))
+        ).unwrap_or_else(|| format!("Station {station_id}"));
         Ok(EsiStationInfo { name, system_id })
     }
 
