@@ -224,10 +224,9 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     let mut metadata: Vec<TypeMetadata> = storage.read("type_names.json").unwrap_or_default();
     let mut type_names: HashMap<u32, String> = metadata.iter()
         .map(|item| (item.type_id, item.name.clone())).collect();
-    for extraction in &mut extractions {
-        extraction.type_name = type_names.get(&extraction.type_id).cloned()
-            .unwrap_or_else(|| format!("Type {}", extraction.type_id));
-    }
+    // Resolve all missing EVE type names before assigning display names to
+    // extractor rows. Doing this afterward left newly discovered products as
+    // "Type <id>" for the current planner render.
     for type_id in &relevant_type_ids {
         if type_names.contains_key(type_id) { continue; }
         if let Ok(info) = esi.universe_type_info(*type_id).await {
@@ -239,6 +238,10 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                 updated_at: Some(Utc::now()),
             });
         }
+    }
+    for extraction in &mut extractions {
+        extraction.type_name = type_names.get(&extraction.type_id).cloned()
+            .unwrap_or_else(|| format!("Type {}", extraction.type_id));
     }
     storage.write("type_names.json", &metadata)?;
 
