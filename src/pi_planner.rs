@@ -161,12 +161,13 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     for planet in &planets {
         let planet_extractions = extractor_rows(planet);
         extractions.extend(planet_extractions.clone());
-        if planet_extractions.is_empty() { continue; }
-
-        // ESI extractor pins produce P0 raw materials, never P1. Convert each
-        // extracted P0 through its one-input P1 schematic to determine the
-        // actual P1 supply available to the planet's P2 Advanced Industry Facilities.
-        let mut local_p1_supply: BTreeMap<u32, (u64, u64)> = BTreeMap::new();
+        // Extractor product types identify which P1 can be produced locally.
+        // The user has confirmed that every planet has enough extraction to
+        // keep all six AIFs running, so extraction quantities never cap AIFs.
+        // If ESI omits extractor details, still expose recipe orientations so
+        // production choices and the shopping list remain usable.
+        let mut local_p1_supply: BTreeMap<u32, u64> = BTreeMap::new();
+        let mut local_p1_types: BTreeSet<u32> = BTreeSet::new();
         for extraction in &planet_extractions {
             relevant_type_ids.insert(extraction.type_id);
             for p1_schematic in &schematics {
@@ -179,14 +180,13 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                 if p0_input.type_id != extraction.type_id { continue; }
                 let (Some(p0_qty), Some(p1_qty)) = (p0_input.quantity.filter(|v| *v > 0), p1_output.quantity.filter(|v| *v > 0)) else { continue; };
                 let p1_per_hour = ((extraction.quantity_per_hour as f64 / p0_qty as f64) * p1_qty as f64).floor() as u64;
-                if p1_per_hour == 0 { continue; }
-                let entry = local_p1_supply.entry(p1_output.type_id).or_insert((0, p0_input.type_id as u64));
-                entry.0 = entry.0.saturating_add(p1_per_hour);
+                local_p1_types.insert(p1_output.type_id);
+                let entry = local_p1_supply.entry(p1_output.type_id).or_insert(0);
+                *entry = entry.saturating_add(p1_per_hour);
                 relevant_type_ids.insert(p1_output.type_id);
             }
         }
 
-        if local_p1_supply.is_empty() { continue; }
         for schematic in &schematics {
             // P1→P2 recipes are a fixed game mechanic: 40 units of each
             // P1 input produce 5 P2 in one 60-minute AIF cycle. Do not derive
@@ -201,13 +201,14 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
             if output.quantity != Some(P2_OUTPUT_PER_FACILITY_PER_HOUR) { continue; }
 
             for extracted_p1 in &inputs {
-                let Some((p1_supply_per_hour, _p0_type_id)) = local_p1_supply.get(&extracted_p1.type_id) else { continue; };
+                if !local_p1_types.is_empty() && !local_p1_types.contains(&extracted_p1.type_id) { continue; }
+                let p1_supply_per_hour = local_p1_supply.get(&extracted_p1.type_id).copied().unwrap_or(0);
                 let Some(purchased_row) = inputs.iter().find(|row| row.type_id != extracted_p1.type_id) else { continue; };
                 let (Some(extracted_p1_qty), Some(purchased_qty)) = (extracted_p1.quantity, purchased_row.quantity) else { continue; };
                 if extracted_p1_qty != P2_INPUT_PER_FACILITY_PER_HOUR || purchased_qty != P2_INPUT_PER_FACILITY_PER_HOUR { continue; }
 
                 let (output_per_hour, purchased_per_hour) =
-                    p2_hourly_production(*p1_supply_per_hour, FACILITIES_PER_PLANET);
+                    p2_hourly_production(p1_supply_per_hour, FACILITIES_PER_PLANET);
                 let output_per_facility = P2_OUTPUT_PER_FACILITY_PER_HOUR;
                 let purchased_per_facility = P2_INPUT_PER_FACILITY_PER_HOUR;
                 let key = format!("{}:{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id, extracted_p1.type_id);
@@ -230,7 +231,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                     facilities_assigned: FACILITIES_PER_PLANET,
                     output_per_hour_per_facility: output_per_facility,
                     purchased_input_per_hour_per_facility: purchased_per_facility,
-                    extracted_p1_supply_per_hour: *p1_supply_per_hour,
+                    extracted_p1_supply_per_hour: p1_supply_per_hour,
                     output_per_hour,
                     purchased_input_per_hour: purchased_per_hour,
                     selected: false,
@@ -251,23 +252,11 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     for indices in selected_by_planet.values() {
         let base = FACILITIES_PER_PLANET / indices.len() as u64;
         let remainder = FACILITIES_PER_PLANET % indices.len() as u64;
-        // Multiple selected P2 recipes may consume the same locally produced
-        // P1. Share that planet's hourly P1 pool rather than counting it once
-        // for every candidate recipe.
-        let mut remaining_p1: BTreeMap<u32, u64> = BTreeMap::new();
-        for index in indices {
-            let option = &candidates[*index];
-            remaining_p1.entry(option.extracted_p1_type_id)
-                .and_modify(|supply| *supply = (*supply).max(option.extracted_p1_supply_per_hour))
-                .or_insert(option.extracted_p1_supply_per_hour);
-        }
         for (position, index) in indices.iter().enumerate() {
             let facilities = base + if (position as u64) < remainder { 1 } else { 0 };
             let option = &mut candidates[*index];
             option.facilities_assigned = facilities;
-            let available = remaining_p1.entry(option.extracted_p1_type_id).or_default();
-            let (output, purchased) = p2_hourly_production(*available, facilities);
-            *available = available.saturating_sub(purchased);
+            let (output, purchased) = p2_hourly_production(0, facilities);
             option.output_per_hour = output;
             option.purchased_input_per_hour = purchased;
         }
