@@ -261,16 +261,22 @@ impl EsiSyncService {
 
         let mut resolved: HashMap<(i64, String), (String, u64)> = HashMap::new();
         for (root_id, root_kind) in root_locations {
-            let location = if root_kind == "station" {
-                match esi.universe_station_info(root_id as u64).await {
+            let location = match root_kind.as_str() {
+                "station" => match esi.universe_station_info(root_id as u64).await {
                     Ok(station) => Some((station.name, station.system_id)),
                     Err(_) => None,
-                }
-            } else {
-                match esi.universe_structure_info(root_id as u64).await {
+                },
+                "solar_system" => match esi.universe_system_info(root_id as u64).await {
+                    Ok(system) => {
+                        resolved.insert((root_id, root_kind.clone()), (system.name, system.region_id));
+                        None
+                    }
+                    Err(_) => None,
+                },
+                _ => match esi.universe_structure_info(root_id as u64).await {
                     Ok(structure) => Some((structure.name, structure.solar_system_id)),
                     Err(_) => None,
-                }
+                },
             };
 
             if let Some((name, system_id)) = location {
@@ -398,6 +404,9 @@ fn resolve_root_location(index: usize, assets: &[AssetRecord]) -> Option<(i64, S
         }
         if current.location_type.eq_ignore_ascii_case("station") {
             return Some((current.location_id, "station".to_string()));
+        }
+        if current.location_type.eq_ignore_ascii_case("solar_system") {
+            return Some((current.location_id, "solar_system".to_string()));
         }
         if current.location_type.eq_ignore_ascii_case("other")
             || current.location_type.eq_ignore_ascii_case("structure")
