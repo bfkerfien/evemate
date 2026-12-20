@@ -65,7 +65,6 @@ impl PiService {
         let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
         let mut snapshots: Vec<PiPlanetSnapshot> = self.storage.read("pi_planets.json").unwrap_or_default();
         let mut errors = Vec::new();
-        let mut successful_character_ids = Vec::new();
 
         for character in characters.iter().filter(|c| c.enabled && c.character_id > 0) {
             let result: Result<Vec<PiPlanetSnapshot>, PiError> = async {
@@ -99,7 +98,6 @@ impl PiService {
 
             match result {
                 Ok(character_snapshots) => {
-                    successful_character_ids.push(character.character_id);
                     snapshots.retain(|snapshot| snapshot.character_id != character.character_id);
                     snapshots.extend(character_snapshots);
                 }
