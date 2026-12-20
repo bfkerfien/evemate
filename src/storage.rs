@@ -57,6 +57,7 @@ impl AppStorage {
         store.initialize_file("market_prices.json", &Vec::<MarketPrice>::new())?;
         store.initialize_file("type_names.json", &Vec::<TypeMetadata>::new())?;
         store.initialize_file("pi_selected_options.json", &Vec::<String>::new())?;
+        store.initialize_file("pi_market_type_ids.json", &Vec::<u32>::new())?;
         store.initialize_file("pi_sde_schematics.json", &Vec::<serde_json::Value>::new())?;
         store.initialize_file("pi_sde_cache_updated.json", &Option::<chrono::DateTime<chrono::Utc>>::None)?;
         store.initialize_file("isk_hour_sessions.json", &Vec::<IskHourSession>::new())?;
