@@ -222,7 +222,7 @@ impl EsiClient {
 
     /// Static universe data moved out of ESI; resolve item metadata through CCP SDE.
     pub async fn universe_type_info(&self, type_id: u32) -> Result<EsiTypeInfo, EsiError> {
-        let record = self.get_sde_record("types", type_id).await?;
+        let record = self.get_sde_record("types", u64::from(type_id)).await?;
         let name = sde_localized_string(record.get("name")).unwrap_or_else(|| format!("Type {type_id}"));
         let volume = record.get("volume").and_then(serde_json::Value::as_f64);
         Ok(EsiTypeInfo { name, volume })
