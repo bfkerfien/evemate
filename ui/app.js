@@ -327,7 +327,11 @@ function piCountdown(expiry){
   const hours=Math.floor(ms/3600000),days=Math.floor(hours/24),mins=Math.floor((ms%3600000)/60000);
   return days?days+"d "+(hours%24)+"h":hours+"h "+mins+"m";
 }
+let currentPiPlanner=null;
+let currentPiCharacterId=null;
+function piPlanetLabel(p){return [p.planet_name,p.planet_type].filter(Boolean).join(" ")||"Unknown planet";}
 function renderPiPlanner(planner){
+  currentPiPlanner=planner;
   const options=planner.options||[];
   const extractionMap=new Map();
   for(const row of (planner.extractions||[])){
@@ -335,50 +339,49 @@ function renderPiPlanner(planner){
     if(!extractionMap.has(key))extractionMap.set(key,[]);
     extractionMap.get(key).push(row);
   }
-  $("pi-planets-table").innerHTML=currentPiPlanets.length?currentPiPlanets.map(p=>{
-    const expiry=piExpiry(p.detail);
-    const status=expiry&&expiry<=Date.now()?"Expired":expiry&&expiry-Date.now()<86400000?"Attention":"Running / no expiry";
+  const now=Date.now(), nineHours=9*3600000, twoHours=2*3600000;
+  const attentionPlanets=currentPiPlanets.filter(p=>{const e=piExpiry(p.detail);return e!==null&&e-now<=nineHours;});
+  $("pi-planets-table").innerHTML=attentionPlanets.length?attentionPlanets.map(p=>{
+    const expiry=piExpiry(p.detail), remaining=expiry-now;
+    const status=remaining<=twoHours?"Critical":"Attention";
     const extracted=extractionMap.get(String(p.character_id)+":"+String(p.planet_id))||[];
     const extractedText=extracted.length?extracted.map(row=>esc(row.type_name)+" ("+Number(row.quantity_per_hour||0).toLocaleString()+"/hr)").join("<br>"):"No active extractor";
-    return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(p.planet_type)+' · '+esc(p.planet_id)+'</td><td>'+esc(p.solar_system_id)+'</td><td class="number">'+Number(p.num_pins||0)+'</td><td>'+extractedText+'</td><td>'+esc(piCountdown(expiry))+'</td><td><span class="pill">'+esc(status)+'</span></td></tr>';
-  }).join(""):'<tr><td colspan="7" class="muted">No PI colonies found.</td></tr>';
-  $("pi-options-table").innerHTML=options.length?options.map(option=>{
-    const profit=option.estimated_profit_per_hour_isk;
-    const profitText=profit==null?"No Jita quote":isk(profit);
-    const profitClass=profit==null?"muted":profit>=0?"positive":"negative";
-    return '<tr><td><input type="checkbox" class="pi-option-check" data-key="'+esc(option.key)+'" '+(option.selected?"checked":"")+' aria-label="Include '+esc(option.output_name)+' on '+esc(option.planet_id)+'"></td><td class="number">'+Number(option.facilities_assigned||0)+'</td><td>'+esc(option.character_name)+'<br><span class="muted">'+esc(option.planet_type)+' · '+esc(option.planet_id)+'</span></td><td>'+esc(option.output_name)+'</td><td>'+esc(option.extracted_p1_name)+'</td><td>'+esc(option.purchased_p1_name)+'<br><span class="muted">'+(option.jita_input_sell_price==null?"No Jita sell quote":isk(option.jita_input_sell_price))+'</span></td><td class="number">'+Number(option.output_per_hour||0).toLocaleString()+'</td><td class="number">'+Number(option.purchased_input_per_hour||0).toLocaleString()+'</td><td class="number '+profitClass+'">'+profitText+'</td></tr>';
-  }).join(""):'<tr><td colspan="9" class="muted">'+esc(planner.last_error||"No valid local P1-to-P2 production options were found.")+'</td></tr>';
+    return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(piPlanetLabel(p))+'</td><td>'+extractedText+'</td><td>'+esc(piCountdown(expiry))+'</td><td><span class="pill">'+status+'</span></td></tr>';
+  }).join(""):'<tr><td colspan="5" class="muted">No extractors require attention within the next 9 hours.</td></tr>';
+  const characters=[...new Map(currentPiPlanets.map(p=>[String(p.character_id),{id:p.character_id,name:p.character_name}])).values()];
+  if(!characters.some(c=>String(c.id)===String(currentPiCharacterId)))currentPiCharacterId=characters.length?characters[0].id:null;
+  $("pi-character-tabs").innerHTML=characters.map(c=>'<button type="button" class="finance-tab pi-character-tab '+(String(c.id)===String(currentPiCharacterId)?"active":"")+'" data-character-id="'+esc(c.id)+'">'+esc(c.name)+'</button>').join("");
+  const characterPlanets=currentPiPlanets.filter(p=>String(p.character_id)===String(currentPiCharacterId));
+  const characterOptions=options.filter(o=>String(o.character_id)===String(currentPiCharacterId));
+  const rows=[];
+  for(const planet of characterPlanets){
+    const planetOptions=characterOptions.filter(o=>String(o.planet_id)===String(planet.planet_id));
+    rows.push('<tr class="pi-planet-heading"><td colspan="9">'+esc(piPlanetLabel(planet))+'</td></tr>');
+    if(!planetOptions.length){
+      rows.push('<tr><td colspan="9" class="muted">No production options available for this planet.</td></tr>');
+      continue;
+    }
+    for(const option of planetOptions){
+      const profit=option.estimated_profit_per_hour_isk;
+      const profitText=profit==null?"No Jita quote":isk(profit);
+      const profitClass=profit==null?"muted":profit>=0?"positive":"negative";
+      rows.push('<tr><td><input type="checkbox" class="pi-option-check" data-key="'+esc(option.key)+'" '+(option.selected?"checked":"")+' aria-label="Include '+esc(option.output_name)+' on '+esc(piPlanetLabel(planet))+'"></td><td class="number">'+Number(option.facilities_assigned||0)+'</td><td>'+esc(piPlanetLabel(planet))+'</td><td>'+esc(option.output_name)+'</td><td>'+esc(option.extracted_p1_name)+'</td><td>'+esc(option.purchased_p1_name)+'<br><span class="muted">'+(option.jita_input_sell_price==null?"No Jita sell quote":isk(option.jita_input_sell_price))+'</span></td><td class="number">'+Number(option.output_per_hour||0).toLocaleString()+'</td><td class="number">'+Number(option.purchased_input_per_hour||0).toLocaleString()+'</td><td class="number '+profitClass+'">'+profitText+'</td></tr>');
+    }
+  }
+  $("pi-options-table").innerHTML=rows.length?rows.join(""):'<tr><td colspan="9" class="muted">No planets found for this character.</td></tr>';
   const plannerStatus=$("pi-planner-status");
   if(plannerStatus)plannerStatus.textContent=planner.last_error|| (options.length?"Production options calculated from the latest PI and SDE data.":"");
-  // Build the shopping list from the selected option rows returned in this
-  // same planner response. This keeps the list in sync with the checkboxes
-  // even if a cached/older backend shopping_list payload is empty.
   const shopping=new Map();
   for(const option of options.filter(row=>row.selected)){
     const key=[option.character_id,option.planet_id,option.purchased_p1_type_id].join(":");
     let line=shopping.get(key);
-    if(!line){
-      line={
-        character_name:option.character_name,
-        character_id:option.character_id,
-        planet_id:option.planet_id,
-        planet_type:option.planet_type,
-        type_name:option.purchased_p1_name,
-        type_id:option.purchased_p1_type_id,
-        quantity16Days:0,
-        jita_sell_price:option.jita_input_sell_price
-      };
-      shopping.set(key,line);
-    }
-    // Each selected recipe gets six AIFs: 6 × 40 P1/hour × 24 × 16.
-    // Do not derive this from extractor yield or divide facilities between recipes.
+    if(!line){line={character_name:option.character_name,character_id:option.character_id,planet_id:option.planet_id,planet_type:option.planet_type,planet_name:option.planet_name,type_name:option.purchased_p1_name,type_id:option.purchased_p1_type_id,quantity16Days:0,jita_sell_price:option.jita_input_sell_price};shopping.set(key,line);}
     line.quantity16Days+=92160;
   }
   const lines=[...shopping.values()];
   $("pi-shopping-table").innerHTML=lines.length?lines.map(line=>{
-    const quantity16Days=line.quantity16Days;
-    const cost=line.jita_sell_price==null?null:Number(line.jita_sell_price)*quantity16Days;
-    return '<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc(line.planet_type)+' · '+esc(line.planet_id)+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(quantity16Days||0).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(cost==null?"No quote":esc(isk(cost)))+'</td></tr>';
+    const cost=line.jita_sell_price==null?null:Number(line.jita_sell_price)*line.quantity16Days;
+    return '<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc([line.planet_name,line.planet_type].filter(Boolean).join(" "))+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(line.quantity16Days).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(cost==null?"No quote":esc(isk(cost)))+'</td></tr>';
   }).join(""):'<tr><td colspan="5" class="muted">Select production options above to build the 16-day shopping list.</td></tr>';
 }
 async function loadPi(){
@@ -386,25 +389,17 @@ async function loadPi(){
   const planets=results[0],state=results[1];
   currentPiPlanets=planets;
   $("pi-planet-count").textContent=planets.length;
-  const expiring=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e>Date.now()&&e-Date.now()<86400000;}).length;
-  const expired=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e<=Date.now();}).length;
-  const pins=planets.reduce((n,p)=>n+Number(p.num_pins||0),0);
-  $("pi-cards").innerHTML=[["Planets",planets.length],["Colony pins",pins],["Expiring within 24h",expiring],["Expired programs",expired]].map(x=>'<article class="finance-metric"><div class="finance-metric-label">'+esc(x[0])+'</div><div class="finance-metric-value">'+Number(x[1]).toLocaleString()+'</div></article>').join("");
+  const now=Date.now();
+  const expiring=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e>now&&e-now<=9*3600000;}).length;
+  const expired=planets.filter(p=>{const e=piExpiry(p.detail);return e&&e<=now;}).length;
+  $("pi-cards").innerHTML=[["Planets",planets.length],["Expiring within 9h",expiring],["Expired programs",expired]].map(x=>'<article class="finance-metric"><div class="finance-metric-label">'+esc(x[0])+'</div><div class="finance-metric-value">'+Number(x[1]).toLocaleString()+'</div></article>').join("");
   $("pi-last-sync").textContent=state.last_error?"Sync error":state.last_sync_at?"Synced "+date(state.last_sync_at):"Not synchronized";
   $("pi-last-sync").title=state.last_error||"";
-  $("pi-planets-table").innerHTML=planets.length?planets.map(p=>{
-    const e=piExpiry(p.detail),status=e&&e<=Date.now()?"Expired":e&&e-Date.now()<86400000?"Attention":"Running / no expiry";
-    return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(p.planet_type)+' · '+esc(p.planet_id)+'</td><td>'+esc(p.solar_system_id)+'</td><td class="number">'+Number(p.num_pins||0)+'</td><td>Loading extractor data…</td><td>'+esc(piCountdown(e))+'</td><td><span class="pill">'+esc(status)+'</span></td></tr>';
-  }).join(""):'<tr><td colspan="7" class="muted">No PI colonies found. Connect each character with the PI ESI permission, then sync.</td></tr>';
   if(state.last_error)notice("PI sync error: "+state.last_error,true);
-  try {
-    let planner=await invoke("get_pi_planner");
-    renderPiPlanner(planner);
-  } catch(error) {
-    $("pi-options-table").innerHTML='<tr><td colspan="9" class="muted">Planner data unavailable: '+esc(error)+'</td></tr>';
-    notice("PI planner error: "+String(error),true);
-  }
+  try { const planner=await invoke("get_pi_planner"); renderPiPlanner(planner); }
+  catch(error){$("pi-options-table").innerHTML='<tr><td colspan="9" class="muted">Planner data unavailable: '+esc(error)+'</td></tr>';notice("PI planner error: "+String(error),true);}
 }
+$("pi-character-tabs")?.addEventListener("click",event=>{const tab=event.target.closest(".pi-character-tab");if(!tab)return;currentPiCharacterId=tab.dataset.characterId;renderPiPlanner(currentPiPlanner);});
 $("pi-options-table")?.addEventListener("change",async event=>{
   const checkbox=event.target.closest(".pi-option-check");
   if(!checkbox)return;
