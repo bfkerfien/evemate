@@ -411,14 +411,11 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
 }
 
 /// Returns P2 output and purchased P1 required per hour for the assigned
-/// AIF count, capped by this planet's locally produced first P1 input.
-fn p2_hourly_production(local_p1_supply_per_hour: u64, facilities: u64) -> (u64, u64) {
-    let facility_cycles = facilities;
-    let p1_limited_cycles = local_p1_supply_per_hour / P2_INPUT_PER_FACILITY_PER_HOUR;
-    let cycles = facility_cycles.min(p1_limited_cycles);
+/// AIF count. Extracted P1 is assumed sufficient for all six AIFs.
+fn p2_hourly_production(_local_p1_supply_per_hour: u64, facilities: u64) -> (u64, u64) {
     (
-        cycles * P2_OUTPUT_PER_FACILITY_PER_HOUR,
-        cycles * P2_INPUT_PER_FACILITY_PER_HOUR,
+        facilities * P2_OUTPUT_PER_FACILITY_PER_HOUR,
+        facilities * P2_INPUT_PER_FACILITY_PER_HOUR,
     )
 }
 
@@ -498,13 +495,13 @@ mod tests {
     }
 
     #[test]
-    fn production_is_limited_by_local_extracted_p1() {
-        assert_eq!(p2_hourly_production(80, 6), (10, 80));
+    fn production_assumes_extracted_p1_is_sufficient_for_all_six_aifs() {
+        assert_eq!(p2_hourly_production(80, 6), (30, 240));
     }
 
     #[test]
     fn selected_facility_count_scales_exactly() {
-        assert_eq!(p2_hourly_production(240, 2), (10, 80));
+        assert_eq!(p2_hourly_production(0, 2), (10, 80));
     }
 
     #[test]
