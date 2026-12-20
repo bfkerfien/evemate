@@ -233,6 +233,8 @@ impl EsiSyncService {
         let esi = EsiClient::public(&settings.esi_user_agent)?;
 
         let mut type_ids: Vec<u32> = assets.iter().map(|asset| asset.type_id).collect();
+        let pi_type_ids: Vec<u32> = self.storage.read("pi_market_type_ids.json").unwrap_or_default();
+        type_ids.extend(pi_type_ids);
         type_ids.push(settings.telemetry_type_id);
         type_ids.sort_unstable();
         type_ids.dedup();
