@@ -76,6 +76,32 @@ pub fn get_settings(storage: State<'_, Arc<AppStorage>>) -> Result<AppSettings, 
 pub fn get_worker_states(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<WorkerState>, String> {
     storage.read("worker_state.json").map_err(err)
 }
+#[derive(Debug, Serialize)]
+pub struct AssetSyncDiagnostics {
+    pub total_assets: usize,
+    pub assets_with_region: usize,
+    pub pochven_assets: usize,
+    pub assets_without_region: usize,
+    pub last_success_at: Option<chrono::DateTime<Utc>>,
+    pub last_error: Option<String>,
+}
+
+#[tauri::command]
+pub fn get_asset_sync_diagnostics(storage: State<'_, Arc<AppStorage>>) -> Result<AssetSyncDiagnostics, String> {
+    let assets: Vec<evemate::AssetRecord> = storage.read("assets.json").map_err(err)?;
+    let states: Vec<WorkerState> = storage.read("worker_state.json").map_err(err)?;
+    let worker = states.iter().find(|state| state.worker_name == "finance_and_assets");
+    let with_region = assets.iter().filter(|asset| asset.root_region_id.is_some()).count();
+    let pochven = assets.iter().filter(|asset| asset.root_region_id == Some(10_000_070)).count();
+    Ok(AssetSyncDiagnostics {
+        total_assets: assets.len(),
+        assets_with_region: with_region,
+        pochven_assets: pochven,
+        assets_without_region: assets.len().saturating_sub(with_region),
+        last_success_at: worker.and_then(|state| state.last_success_at),
+        last_error: worker.and_then(|state| state.last_error.clone()),
+    })
+}
 
 #[tauri::command]
 pub fn save_characters(
@@ -149,13 +175,20 @@ pub fn stop_session(
 pub async fn sync_now(storage: State<'_, Arc<AppStorage>>) -> Result<String, String> {
     let service = EsiSyncService::new(Arc::clone(storage.inner())).map_err(err)?;
     let summary = service.sync_finance_and_assets_once().await.map_err(err)?;
-    Ok(format!(
-        "Sync complete: {} character journal entries, {} corporation journal entries, {} character assets, {} corporation assets.",
+    let states: Vec<WorkerState> = storage.read("worker_state.json").map_err(err)?;
+    let worker = states.iter().find(|state| state.worker_name == "finance_and_assets");
+    let counts = format!(
+        "{} character journal entries, {} corporation journal entries, {} character assets, {} corporation assets.",
         summary.character_wallet_entries,
         summary.corporation_wallet_entries,
         summary.character_assets,
         summary.corporation_assets
-    ))
+    );
+    if let Some(error) = worker.and_then(|state| state.last_error.as_deref()) {
+        Ok(format!("Sync finished with issues. {counts} ESI details: {error}"))
+    } else {
+        Ok(format!("Sync completed successfully. {counts}"))
+    }
 }
 
 #[tauri::command]
