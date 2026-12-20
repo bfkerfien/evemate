@@ -445,11 +445,44 @@ pub async fn install_app_update(app: AppHandle, installer_url: String) -> Result
 
     #[cfg(windows)]
     {
-        let path = installer_path.to_string_lossy().replace("'", "''");
-        std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command",
-                &format!("Start-Process -FilePath '{}' -ArgumentList '/S'", path)])
-            .spawn().map_err(err)?;
+        use std::os::windows::process::CommandExt;
+
+        // A detached helper waits for EVE Mate to exit, installs the update,
+        // and relaunches the same executable path after a successful install.
+        let app_path = std::env::current_exe().map_err(err)?;
+        let helper_path = std::env::temp_dir().join(format!("EVE-Mate-update-{stamp}.ps1"));
+        let helper = r#"
+param(
+    [Parameter(Mandatory=$true)][int]$AppPid,
+    [Parameter(Mandatory=$true)][string]$InstallerPath,
+    [Parameter(Mandatory=$true)][string]$AppPath
+)
+try {
+    Wait-Process -Id $AppPid -ErrorAction Stop
+    $installer = Start-Process -FilePath $InstallerPath -ArgumentList '/S' -Wait -PassThru
+    if ($installer.ExitCode -eq 0 -and (Test-Path -LiteralPath $AppPath)) {
+        Start-Process -FilePath $AppPath
+    }
+} finally {
+    Remove-Item -LiteralPath $InstallerPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+}
+"#;
+        tokio::fs::write(&helper_path, helper).await.map_err(err)?;
+        let mut command = std::process::Command::new("powershell.exe");
+        command.args([
+            "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+            "-ExecutionPolicy", "Bypass", "-File",
+        ])
+        .arg(&helper_path)
+        .arg("-AppPid")
+        .arg(std::process::id().to_string())
+        .arg("-InstallerPath")
+        .arg(&installer_path)
+        .arg("-AppPath")
+        .arg(&app_path)
+        .creation_flags(0x08000000); // CREATE_NO_WINDOW
+        command.spawn().map_err(err)?;
         app.exit(0);
     }
     #[cfg(not(windows))]
