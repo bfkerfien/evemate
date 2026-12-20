@@ -25,6 +25,7 @@ pub struct PiPlanetSnapshot {
 pub struct PiSyncState {
     pub last_sync_at: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
+    pub character_errors: Vec<String>,
     pub planets_synced: usize,
 }
 
@@ -62,37 +63,61 @@ impl PiService {
         let settings: AppSettings = self.storage.read("settings.json")?;
         let client_id = settings.esi_client_id.as_deref().ok_or(PiError::MissingClientId)?;
         let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
-        let mut snapshots = Vec::new();
+        let mut snapshots: Vec<PiPlanetSnapshot> = self.storage.read("pi_planets.json").unwrap_or_default();
+        let mut errors = Vec::new();
+        let mut successful_character_ids = Vec::new();
+
         for character in characters.iter().filter(|c| c.enabled && c.character_id > 0) {
-            let mut tokens = EsiTokenVault::load("character", character.character_id)?;
-            if tokens.is_expired_or_near_expiry() {
-                tokens = self.oauth.refresh(client_id, &tokens.refresh_token).await?;
-                self.oauth.verify_access_token(&tokens.access_token, client_id).await?;
-                EsiTokenVault::store("character", character.character_id, &tokens)?;
-            }
-            let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
-            let colonies = esi.character_planets(character.character_id).await?;
-            for colony in colonies {
-                let Some(planet_id) = colony.get("planet_id").and_then(Value::as_u64) else { continue };
-                let detail = esi.planet_detail(character.character_id, planet_id).await?;
-                snapshots.push(PiPlanetSnapshot {
-                    character_id: character.character_id,
-                    character_name: character.name.clone(),
-                    planet_id,
-                    solar_system_id: colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default(),
-                    planet_type: colony.get("planet_type").and_then(Value::as_str).unwrap_or("Unknown").to_string(),
-                    upgrade_level: colony.get("upgrade_level").and_then(Value::as_u64).unwrap_or_default() as u8,
-                    num_pins: colony.get("num_pins").and_then(Value::as_u64).unwrap_or_default() as u32,
-                    synced_at: Utc::now(),
-                    detail,
-                });
-                tokio::time::sleep(Duration::from_millis(150)).await;
+            let result: Result<Vec<PiPlanetSnapshot>, PiError> = async {
+                let mut tokens = EsiTokenVault::load("character", character.character_id)?;
+                if tokens.is_expired_or_near_expiry() {
+                    tokens = self.oauth.refresh(client_id, &tokens.refresh_token).await?;
+                    self.oauth.verify_access_token(&tokens.access_token, client_id).await?;
+                    EsiTokenVault::store("character", character.character_id, &tokens)?;
+                }
+                let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
+                let colonies = esi.character_planets(character.character_id).await?;
+                let mut character_snapshots = Vec::new();
+                for colony in colonies {
+                    let Some(planet_id) = colony.get("planet_id").and_then(Value::as_u64) else { continue };
+                    let detail = esi.planet_detail(character.character_id, planet_id).await?;
+                    character_snapshots.push(PiPlanetSnapshot {
+                        character_id: character.character_id,
+                        character_name: character.name.clone(),
+                        planet_id,
+                        solar_system_id: colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default(),
+                        planet_type: colony.get("planet_type").and_then(Value::as_str).unwrap_or("Unknown").to_string(),
+                        upgrade_level: colony.get("upgrade_level").and_then(Value::as_u64).unwrap_or_default() as u8,
+                        num_pins: colony.get("num_pins").and_then(Value::as_u64).unwrap_or_default() as u32,
+                        synced_at: Utc::now(),
+                        detail,
+                    });
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                }
+                Ok(character_snapshots)
+            }.await;
+
+            match result {
+                Ok(character_snapshots) => {
+                    successful_character_ids.push(character.character_id);
+                    snapshots.retain(|snapshot| snapshot.character_id != character.character_id);
+                    snapshots.extend(character_snapshots);
+                }
+                Err(error) => errors.push(format!("{} ({}): {}", character.name, character.character_id, error)),
             }
         }
+
+        if characters.iter().all(|c| !c.enabled || c.character_id == 0) {
+            errors.push("No enabled characters with valid character IDs are configured. Add the three characters in Settings first.".into());
+        }
+
         let count = snapshots.len();
         self.storage.write("pi_planets.json", &snapshots)?;
         self.storage.write("pi_sync_state.json", &PiSyncState {
-            last_sync_at: Some(Utc::now()), last_error: None, planets_synced: count,
+            last_sync_at: Some(Utc::now()),
+            last_error: if errors.is_empty() { None } else { Some(errors.join(" | ")) },
+            character_errors: errors,
+            planets_synced: count,
         })?;
         Ok(count)
     }
@@ -107,6 +132,7 @@ impl PiService {
                 let _ = self.storage.write("pi_sync_state.json", &PiSyncState {
                     last_sync_at: previous.last_sync_at,
                     last_error: Some(error.to_string()),
+                    character_errors: previous.character_errors,
                     planets_synced: previous.planets_synced,
                 });
             }

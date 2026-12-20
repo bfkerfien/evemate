@@ -442,5 +442,9 @@ pub fn get_pi_sync_state(storage: State<'_, Arc<AppStorage>>) -> Result<PiSyncSt
 pub async fn sync_pi_now(storage: State<'_, Arc<AppStorage>>) -> Result<String, String> {
     let service = PiService::new(Arc::clone(storage.inner())).map_err(err)?;
     let count = service.sync_once().await.map_err(err)?;
-    Ok(format!("PI sync completed. Updated {count} planet(s)."))
+    let state = service.state().map_err(err)?;
+    match state.last_error {
+        Some(error) => Ok(format!("PI sync finished with issues. {count} planet(s) currently cached. {error}")),
+        None => Ok(format!("PI sync completed successfully. {count} planet(s) found.")),
+    }
 }
