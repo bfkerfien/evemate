@@ -418,7 +418,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn extracts_product_when_esi_numeric_fields_are_strings_and_camel_case() {
         let planet = PiPlanetSnapshot {
             character_id: 123,
@@ -438,6 +437,7 @@ mod tests {
         assert_eq!(rows[0].expiry_time.as_deref(), Some("2026-12-21T00:00:00Z"));
     }
 
+    #[test]
     fn extracts_product_and_hourly_yield_from_esi_pin() {
         let planet = PiPlanetSnapshot {
             character_id: 123,
