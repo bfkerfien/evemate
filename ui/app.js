@@ -348,6 +348,20 @@ $("pi-options-table")?.addEventListener("change",async event=>{
   }
 });
 $("pi-sync-button")?.addEventListener("click",async()=>{
-  try{$("pi-sync-button").disabled=true;notice(await invoke("sync_pi_now"));await loadPi();}
-  catch(e){notice(String(e),true)}finally{$("pi-sync-button").disabled=false}
+  const button=$("pi-sync-button");
+  if(!button||button.disabled)return;
+  const original=button.textContent;
+  button.disabled=true;
+  button.textContent="↻ SYNCING PI…";
+  notice("Synchronizing PI colonies for Ipowimo, Turaneau's Ghost and Miela Morgan. This can take a little while.");
+  try{
+    const message=await invoke("sync_pi_now");
+    notice(message,message.toLowerCase().includes("issues"));
+    await loadPi();
+  }catch(error){
+    notice("PI sync failed: "+String(error),true);
+  }finally{
+    button.disabled=false;
+    button.textContent=original;
+  }
 });
