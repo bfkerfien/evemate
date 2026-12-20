@@ -78,7 +78,7 @@ pub struct PiPlannerResult {
 
 #[derive(Debug, Clone, Deserialize)]
 struct Schematic {
-    #[serde(rename = "_key")]
+    #[serde(rename = "_key", alias = "schematicID", alias = "schematicId")]
     schematic_id: u64,
     #[serde(rename = "name")]
     schematic_name: Option<Value>,
@@ -90,7 +90,7 @@ struct Schematic {
 
 #[derive(Debug, Clone, Deserialize)]
 struct SchematicType {
-    #[serde(rename = "_key")]
+    #[serde(rename = "_key", alias = "typeID", alias = "typeId")]
     type_id: u32,
     quantity: Option<u64>,
     #[serde(rename = "isInput")]
@@ -443,6 +443,24 @@ mod tests {
         assert_eq!(localized_text(schematic.schematic_name.as_ref().unwrap()).as_deref(), Some("Superconductors"));
         assert_eq!(schematic.types.len(), 3);
         assert_eq!(schematic.types.iter().filter(|row| is_input(row.is_input.as_ref())).count(), 2);
+    }
+
+    #[test]
+    fn parses_current_sde_named_keys_as_well_as_legacy_keys() {
+        let value = json!({
+            "schematicID": 65,
+            "cycleTime": 3600,
+            "name": {"en": "Test P1"},
+            "pins": [2469, 2470],
+            "types": [
+                {"typeID": 2393, "isInput": true, "quantity": 40},
+                {"typeID": 2396, "isInput": false, "quantity": 5}
+            ]
+        });
+        let schematic: Schematic = serde_json::from_value(value).unwrap();
+        assert_eq!(schematic.schematic_id, 65);
+        assert_eq!(schematic.types[0].type_id, 2393);
+        assert_eq!(schematic.types[1].type_id, 2396);
     }
 
     #[test]
