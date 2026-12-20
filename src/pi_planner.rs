@@ -350,11 +350,14 @@ fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
         let extractor = pin.get("extractor_details").or_else(|| pin.get("extractorDetails"));
         let Some(extractor) = extractor else { continue; };
         let type_id = extractor.get("product_type_id").or_else(|| extractor.get("productTypeID"))
+            .or_else(|| pin.get("product_type_id"))
             .and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok());
         let Some(type_id) = type_id else { continue; };
         let qty = extractor.get("qty_per_cycle").or_else(|| extractor.get("qtyPerCycle"))
+            .or_else(|| pin.get("qty_per_cycle"))
             .and_then(Value::as_u64).unwrap_or_default();
         let cycle = extractor.get("cycle_time").or_else(|| extractor.get("cycleTime"))
+            .or_else(|| pin.get("cycle_time"))
             .and_then(Value::as_u64).filter(|value| *value > 0).unwrap_or(3600);
         let quantity_per_hour = ((qty as f64 * 3600.0) / cycle as f64).floor() as u64;
         rows.push(PiExtraction {
@@ -364,7 +367,7 @@ fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
             planet_type: planet.planet_type.clone(),
             type_id,
             quantity_per_hour,
-            expiry_time: pin.get("expiry_time").and_then(Value::as_str).map(str::to_string),
+            expiry_time: pin.get("expiry_time").or_else(|| extractor.get("expiry_time")).and_then(Value::as_str).map(str::to_string),
             ..PiExtraction::default()
         });
     }
