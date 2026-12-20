@@ -260,12 +260,19 @@ async function checkForUpdatesOnLaunch(){
 }
 
 (async()=>{
+  // Check GitHub before any dashboard, finance, or ESI-dependent startup work.
+  await checkForUpdatesOnLaunch();
+
+  // A local data/finance error must not prevent the other startup view from loading.
   try {
     await loadDashboard();
-    await loadSessions();
-    await checkForUpdatesOnLaunch();
   } catch(e) {
-    notice(String(e),true);
+    notice("Dashboard could not load: "+String(e),true);
+  }
+  try {
+    await loadSessions();
+  } catch(e) {
+    notice("ISK per Hour could not load: "+String(e),true);
   }
 })();
 
