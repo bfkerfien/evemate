@@ -332,8 +332,33 @@ function renderPiPlanner(planner){
   }).join(""):'<tr><td colspan="9" class="muted">'+esc(planner.last_error||"No valid local P1-to-P2 production options were found.")+'</td></tr>';
   const plannerStatus=$("pi-planner-status");
   if(plannerStatus)plannerStatus.textContent=planner.last_error|| (options.length?"Production options calculated from the latest PI and SDE data.":"");
-  const lines=planner.shopping_list||[];
-  $("pi-shopping-table").innerHTML=lines.length?lines.map(line=>'<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc(line.planet_type)+' · '+esc(line.planet_id)+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(line.quantity_per_hour||0).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(line.estimated_cost_per_hour_isk==null?"No quote":esc(isk(line.estimated_cost_per_hour_isk)))+'</td></tr>').join(""):'<tr><td colspan="5" class="muted">Select production options above to build the shopping list.</td></tr>';
+  // Build the shopping list from the selected option rows returned in this
+  // same planner response. This keeps the list in sync with the checkboxes
+  // even if a cached/older backend shopping_list payload is empty.
+  const shopping=new Map();
+  for(const option of options.filter(row=>row.selected)){
+    const key=[option.character_id,option.planet_id,option.purchased_p1_type_id].join(":");
+    let line=shopping.get(key);
+    if(!line){
+      line={
+        character_name:option.character_name,
+        character_id:option.character_id,
+        planet_id:option.planet_id,
+        planet_type:option.planet_type,
+        type_name:option.purchased_p1_name,
+        type_id:option.purchased_p1_type_id,
+        quantity_per_hour:0,
+        jita_sell_price:option.jita_input_sell_price
+      };
+      shopping.set(key,line);
+    }
+    line.quantity_per_hour+=Number(option.purchased_input_per_hour||0);
+  }
+  const lines=[...shopping.values()];
+  $("pi-shopping-table").innerHTML=lines.length?lines.map(line=>{
+    const cost=line.jita_sell_price==null?null:Number(line.jita_sell_price)*line.quantity_per_hour;
+    return '<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc(line.planet_type)+' · '+esc(line.planet_id)+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(line.quantity_per_hour||0).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(cost==null?"No quote":esc(isk(cost)))+'</td></tr>';
+  }).join(""):'<tr><td colspan="5" class="muted">Select production options above to build the shopping list.</td></tr>';
 }
 async function loadPi(){
   const results=await Promise.all([invoke("get_pi_planets"),invoke("get_pi_sync_state")]);
