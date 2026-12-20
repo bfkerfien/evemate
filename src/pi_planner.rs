@@ -109,6 +109,9 @@ pub async fn build_pi_planner(storage: &AppStorage) -> Result<PiPlannerResult, S
 async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerError> {
     let settings: AppSettings = storage.read("settings.json")?;
     let planets: Vec<PiPlanetSnapshot> = storage.read("pi_planets.json").unwrap_or_default();
+    if planets.is_empty() {
+        return Ok(PiPlannerResult { facilities_per_planet: FACILITIES_PER_PLANET, ..PiPlannerResult::default() });
+    }
     let selected: Vec<String> = storage.read("pi_selected_options.json").unwrap_or_default();
     let selected: BTreeSet<String> = selected.into_iter().collect();
     let esi = EsiClient::public(&settings.esi_user_agent)?;
