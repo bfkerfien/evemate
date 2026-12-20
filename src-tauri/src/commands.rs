@@ -82,7 +82,7 @@ pub struct AssetSyncDiagnostics {
     pub assets_with_region: usize,
     pub pochven_assets: usize,
     pub assets_without_region: usize,
-    pub last_success_at: Option<chrono::DateTime<Utc>>,
+    pub last_success_at: Option<String>,
     pub last_error: Option<String>,
 }
 
@@ -98,7 +98,7 @@ pub fn get_asset_sync_diagnostics(storage: State<'_, Arc<AppStorage>>) -> Result
         assets_with_region: with_region,
         pochven_assets: pochven,
         assets_without_region: assets.len().saturating_sub(with_region),
-        last_success_at: worker.and_then(|state| state.last_success_at),
+        last_success_at: worker.and_then(|state| state.last_success_at.as_ref().map(|value| value.to_rfc3339())),
         last_error: worker.and_then(|state| state.last_error.clone()),
     })
 }
