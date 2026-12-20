@@ -52,9 +52,23 @@ pub struct PiShoppingLine {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
+pub struct PiExtraction {
+    pub character_id: u64,
+    pub character_name: String,
+    pub planet_id: u64,
+    pub planet_type: String,
+    pub type_id: u32,
+    pub type_name: String,
+    pub quantity_per_hour: u64,
+    pub expiry_time: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct PiPlannerResult {
     pub facilities_per_planet: u64,
     pub options: Vec<PiPlannerOption>,
+    pub extractions: Vec<PiExtraction>,
     pub shopping_list: Vec<PiShoppingLine>,
     pub last_error: Option<String>,
 }
@@ -135,8 +149,12 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
 
     let mut candidates: Vec<PiPlannerOption> = Vec::new();
     let mut relevant_type_ids = BTreeSet::new();
+    let mut extractions = Vec::new();
     for planet in &planets {
-        let extracted = extracted_p1_types(&planet.detail);
+        let planet_extractions = extractor_rows(planet);
+        let extracted: BTreeSet<u32> = planet_extractions.iter().map(|row| row.type_id).collect();
+        relevant_type_ids.extend(extracted.iter().copied());
+        extractions.extend(planet_extractions);
         if extracted.is_empty() { continue; }
         for schematic in &schematics {
             let Some(cycle_time) = schematic.cycle_time.filter(|value| *value > 0) else { continue; };
@@ -183,6 +201,10 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     let mut metadata: Vec<TypeMetadata> = storage.read("type_names.json").unwrap_or_default();
     let mut type_names: HashMap<u32, String> = metadata.iter()
         .map(|item| (item.type_id, item.name.clone())).collect();
+    for extraction in &mut extractions {
+        extraction.type_name = type_names.get(&extraction.type_id).cloned()
+            .unwrap_or_else(|| format!("Type {}", extraction.type_id));
+    }
     for type_id in &relevant_type_ids {
         if type_names.contains_key(type_id) { continue; }
         if let Ok(info) = esi.universe_type_info(*type_id).await {
@@ -275,6 +297,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     Ok(PiPlannerResult {
         facilities_per_planet: FACILITIES_PER_PLANET,
         options,
+        extractions,
         shopping_list: shopping.into_values().collect(),
         last_error: None,
     })
@@ -287,6 +310,34 @@ fn is_input(value: Option<&Value>) -> bool {
         Some(Value::String(value)) => value == "1" || value.eq_ignore_ascii_case("true"),
         _ => false,
     }
+}
+
+fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
+    let mut rows = Vec::new();
+    let Some(pins) = planet.detail.get("pins").and_then(Value::as_array) else { return rows; };
+    for pin in pins {
+        let extractor = pin.get("extractor_details").or_else(|| pin.get("extractorDetails"));
+        let Some(extractor) = extractor else { continue; };
+        let type_id = extractor.get("product_type_id").or_else(|| extractor.get("productTypeID"))
+            .and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok());
+        let Some(type_id) = type_id else { continue; };
+        let qty = extractor.get("qty_per_cycle").or_else(|| extractor.get("qtyPerCycle"))
+            .and_then(Value::as_u64).unwrap_or_default();
+        let cycle = extractor.get("cycle_time").or_else(|| extractor.get("cycleTime"))
+            .and_then(Value::as_u64).filter(|value| *value > 0).unwrap_or(3600);
+        let quantity_per_hour = ((qty as f64 * 3600.0) / cycle as f64).floor() as u64;
+        rows.push(PiExtraction {
+            character_id: planet.character_id,
+            character_name: planet.character_name.clone(),
+            planet_id: planet.planet_id,
+            planet_type: planet.planet_type.clone(),
+            type_id,
+            quantity_per_hour,
+            expiry_time: pin.get("expiry_time").and_then(Value::as_str).map(str::to_string),
+            ..PiExtraction::default()
+        });
+    }
+    rows
 }
 
 fn extracted_p1_types(detail: &Value) -> BTreeSet<u32> {
