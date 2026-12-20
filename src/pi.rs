@@ -14,6 +14,7 @@ pub struct PiPlanetSnapshot {
     pub character_id: u64,
     pub character_name: String,
     pub planet_id: u64,
+    pub planet_name: String,
     pub solar_system_id: u64,
     pub planet_type: String,
     pub upgrade_level: u8,
@@ -130,10 +131,13 @@ impl PiService {
                         }
                         Err(error) => return Err(PiError::Esi(error)),
                     };
+                    let planet_name = esi.universe_name(planet_id).await.ok().flatten()
+                        .unwrap_or_else(|| format!("{} Planet", colony.get("planet_type").and_then(Value::as_str).unwrap_or("Unknown")));
                     character_snapshots.push(PiPlanetSnapshot {
                         character_id: character.character_id,
                         character_name: character.name.clone(),
                         planet_id,
+                        planet_name,
                         solar_system_id: colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default(),
                         planet_type: colony.get("planet_type").and_then(Value::as_str).unwrap_or("Unknown").to_string(),
                         upgrade_level: colony.get("upgrade_level").and_then(Value::as_u64).unwrap_or_default() as u8,
