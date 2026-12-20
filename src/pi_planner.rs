@@ -338,3 +338,50 @@ fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
     rows
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn parses_ccp_nested_planet_schematic_record() {
+        let value = json!({
+            "_key": 65,
+            "cycleTime": 3600,
+            "name": {"en": "Superconductors"},
+            "pins": [2469, 2470],
+            "types": [
+                {"_key": 2393, "isInput": true, "quantity": 40},
+                {"_key": 2396, "isInput": true, "quantity": 40},
+                {"_key": 2389, "isInput": false, "quantity": 5}
+            ]
+        });
+        let schematic: Schematic = serde_json::from_value(value).unwrap();
+        assert_eq!(schematic.schematic_id, 65);
+        assert_eq!(schematic.cycle_time, Some(3600));
+        assert_eq!(localized_text(schematic.schematic_name.as_ref().unwrap()).as_deref(), Some("Superconductors"));
+        assert_eq!(schematic.types.len(), 3);
+        assert_eq!(schematic.types.iter().filter(|row| is_input(row.is_input.as_ref())).count(), 2);
+    }
+
+    #[test]
+    fn extracts_product_and_hourly_yield_from_esi_pin() {
+        let planet = PiPlanetSnapshot {
+            character_id: 123,
+            character_name: "Test".into(),
+            planet_id: 456,
+            planet_type: "Barren".into(),
+            detail: json!({"pins":[{
+                "expiry_time":"2026-12-21T00:00:00Z",
+                "extractor_details":{"product_type_id":2393,"qty_per_cycle":120,"cycle_time":1800}
+            }]}),
+            ..PiPlanetSnapshot::default()
+        };
+        let rows = extractor_rows(&planet);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].type_id, 2393);
+        assert_eq!(rows[0].quantity_per_hour, 240);
+        assert_eq!(rows[0].expiry_time.as_deref(), Some("2026-12-21T00:00:00Z"));
+    }
+}
