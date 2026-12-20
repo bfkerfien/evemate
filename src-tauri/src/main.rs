@@ -32,6 +32,7 @@ fn main() {
                 PiService::new(Arc::clone(&storage))
                     .map_err(|error| std::io::Error::other(error.to_string()))?,
             );
+            app.manage(Arc::clone(&pi_service));
             tauri::async_runtime::spawn(async move { pi_service.run_worker().await; });
 
             // The workers remain alive and wait quietly until all three character
