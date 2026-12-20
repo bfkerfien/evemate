@@ -71,11 +71,33 @@ impl PiService {
                 let mut tokens = EsiTokenVault::load("character", character.character_id)?;
                 if tokens.is_expired_or_near_expiry() {
                     tokens = self.oauth.refresh(client_id, &tokens.refresh_token).await?;
-                    self.oauth.verify_access_token(&tokens.access_token, client_id).await?;
+                    let identity = self.oauth.verify_access_token(&tokens.access_token, client_id).await?;
+                    if !identity.scopes.iter().any(|scope| scope == "esi-planets.manage_planets.v1") {
+                        return Err(PiError::Auth(EsiAuthError::InvalidResponse(
+                            format!("refreshed EVE SSO token is missing required PI scope esi-planets.manage_planets.v1; reconnect {} in Settings", character.name)
+                        )));
+                    }
                     EsiTokenVault::store("character", character.character_id, &tokens)?;
                 }
                 let esi = EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?;
-                let colonies = esi.character_planets(character.character_id).await?;
+                let colonies = match esi.character_planets(character.character_id).await {
+                    Ok(colonies) => colonies,
+                    Err(EsiError::Http(error)) if error.status().map(|status| status.as_u16()) == Some(401) => {
+                        // ESI may reject a token before its locally recorded expiry. Refresh once,
+                        // validate the PI permission, persist the rotated refresh token, and retry.
+                        tokens = self.oauth.refresh(client_id, &tokens.refresh_token).await?;
+                        let identity = self.oauth.verify_access_token(&tokens.access_token, client_id).await?;
+                        if !identity.scopes.iter().any(|scope| scope == "esi-planets.manage_planets.v1") {
+                            return Err(PiError::Auth(EsiAuthError::InvalidResponse(
+                                format!("EVE SSO token for {} does not contain esi-planets.manage_planets.v1; reconnect this character in Settings", character.name)
+                            )));
+                        }
+                        EsiTokenVault::store("character", character.character_id, &tokens)?;
+                        EsiClient::new(&tokens.access_token, &settings.esi_user_agent)?
+                            .character_planets(character.character_id).await?
+                    }
+                    Err(error) => return Err(PiError::Esi(error)),
+                };
                 let mut character_snapshots = Vec::new();
                 for colony in colonies {
                     let Some(planet_id) = colony.get("planet_id").and_then(Value::as_u64) else { continue };
