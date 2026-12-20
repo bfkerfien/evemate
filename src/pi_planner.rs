@@ -138,6 +138,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
 
     let mut candidates: Vec<PiPlannerOption> = Vec::new();
     let mut relevant_type_ids = BTreeSet::new();
+    let mut market_type_ids = BTreeSet::new();
     let mut extractions = Vec::new();
     for planet in &planets {
         let planet_extractions = extractor_rows(planet);
@@ -166,6 +167,10 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                 relevant_type_ids.insert(*extracted_id);
                 relevant_type_ids.insert(purchased_row.type_id);
                 relevant_type_ids.insert(output.type_id);
+                // Only the purchased second P1 input and P2 output are market-valued.
+                // The extracted first P1 input is never priced or added to shopping.
+                market_type_ids.insert(purchased_row.type_id);
+                market_type_ids.insert(output.type_id);
                 candidates.push(PiPlannerOption {
                     key,
                     character_id: planet.character_id,
@@ -210,7 +215,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
 
     let mut prices: Vec<MarketPrice> = storage.read("market_prices.json").unwrap_or_default();
     let now = Utc::now();
-    for type_id in &relevant_type_ids {
+    for type_id in &market_type_ids {
         let fresh = prices.iter().find(|price| price.type_id == *type_id)
             .and_then(|price| price.updated_at.as_ref())
             .is_some_and(|updated| now.timestamp() - updated.timestamp() < MARKET_CACHE_SECONDS);
