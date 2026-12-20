@@ -343,23 +343,39 @@ fn is_input(value: Option<&Value>) -> bool {
     }
 }
 
+fn json_u64(value: Option<&Value>) -> Option<u64> {
+    match value? {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse::<u64>().ok(),
+        _ => None,
+    }
+}
+
+fn first_value<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a Value> {
+    keys.iter().find_map(|key| value.get(*key).filter(|candidate| !candidate.is_null()))
+}
+
 fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
     let mut rows = Vec::new();
     let Some(pins) = planet.detail.get("pins").and_then(Value::as_array) else { return rows; };
     for pin in pins {
-        let extractor = pin.get("extractor_details").or_else(|| pin.get("extractorDetails"));
-        let Some(extractor) = extractor else { continue; };
-        let type_id = extractor.get("product_type_id").or_else(|| extractor.get("productTypeID"))
-            .or_else(|| pin.get("product_type_id"))
-            .and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok());
+        // Accept CCP's snake_case response plus camelCase and numeric-string variants
+        // so cached PI snapshots are not silently discarded by strict JSON accessors.
+        let Some(extractor) = first_value(pin, &["extractor_details", "extractorDetails"]) else { continue; };
+        let type_id = json_u64(first_value(extractor, &["product_type_id", "productTypeID"])
+                .or_else(|| first_value(pin, &["product_type_id", "productTypeID"])))
+            .and_then(|id| u32::try_from(id).ok());
         let Some(type_id) = type_id else { continue; };
-        let qty = extractor.get("qty_per_cycle").or_else(|| extractor.get("qtyPerCycle"))
-            .or_else(|| pin.get("qty_per_cycle"))
-            .and_then(Value::as_u64).unwrap_or_default();
-        let cycle = extractor.get("cycle_time").or_else(|| extractor.get("cycleTime"))
-            .or_else(|| pin.get("cycle_time"))
-            .and_then(Value::as_u64).filter(|value| *value > 0).unwrap_or(3600);
+        let qty = json_u64(first_value(extractor, &["qty_per_cycle", "qtyPerCycle"])
+                .or_else(|| first_value(pin, &["qty_per_cycle", "qtyPerCycle"])))
+            .unwrap_or_default();
+        let cycle = json_u64(first_value(extractor, &["cycle_time", "cycleTime"])
+                .or_else(|| first_value(pin, &["cycle_time", "cycleTime"])))
+            .filter(|value| *value > 0).unwrap_or(3600);
         let quantity_per_hour = ((qty as f64 * 3600.0) / cycle as f64).floor() as u64;
+        let expiry_time = first_value(pin, &["expiry_time", "expiryTime"])
+            .or_else(|| first_value(extractor, &["expiry_time", "expiryTime"]))
+            .and_then(Value::as_str).map(str::to_string);
         rows.push(PiExtraction {
             character_id: planet.character_id,
             character_name: planet.character_name.clone(),
@@ -367,7 +383,7 @@ fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
             planet_type: planet.planet_type.clone(),
             type_id,
             quantity_per_hour,
-            expiry_time: pin.get("expiry_time").or_else(|| extractor.get("expiry_time")).and_then(Value::as_str).map(str::to_string),
+            expiry_time,
             ..PiExtraction::default()
         });
     }
@@ -402,6 +418,26 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn extracts_product_when_esi_numeric_fields_are_strings_and_camel_case() {
+        let planet = PiPlanetSnapshot {
+            character_id: 123,
+            character_name: "Test".into(),
+            planet_id: 456,
+            planet_type: "Barren".into(),
+            detail: json!({"pins":[{
+                "expiryTime":"2026-12-21T00:00:00Z",
+                "extractorDetails":{"productTypeID":"2393","qtyPerCycle":"120","cycleTime":"1800"}
+            }]}),
+            ..PiPlanetSnapshot::default()
+        };
+        let rows = extractor_rows(&planet);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].type_id, 2393);
+        assert_eq!(rows[0].quantity_per_hour, 240);
+        assert_eq!(rows[0].expiry_time.as_deref(), Some("2026-12-21T00:00:00Z"));
+    }
+
     fn extracts_product_and_hourly_yield_from_esi_pin() {
         let planet = PiPlanetSnapshot {
             character_id: 123,
