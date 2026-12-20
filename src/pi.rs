@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 use thiserror::Error;
 
 use crate::{AppSettings, AppStorage, EsiAuthError, EsiClient, EsiError, EsiOAuthClient, EsiTokenVault};
@@ -16,6 +16,7 @@ pub struct PiPlanetSnapshot {
     pub planet_id: u64,
     pub planet_name: String,
     pub solar_system_id: u64,
+    pub solar_system_name: String,
     pub planet_type: String,
     pub upgrade_level: u8,
     pub num_pins: u32,
@@ -73,6 +74,7 @@ impl PiService {
         let mut snapshots: Vec<PiPlanetSnapshot> = self.storage.read("pi_planets.json").unwrap_or_default();
         snapshots.retain(|snapshot| PI_TRACKED_CHARACTER_IDS.contains(&snapshot.character_id));
         let mut errors = Vec::new();
+        let mut system_names: HashMap<u64, String> = HashMap::new();
         let tracked_characters: Vec<&crate::CharacterRecord> = characters.iter()
             .filter(|character| character.enabled && PI_TRACKED_CHARACTER_IDS.contains(&character.character_id))
             .collect();
@@ -131,6 +133,15 @@ impl PiService {
                         }
                         Err(error) => return Err(PiError::Esi(error)),
                     };
+                    let solar_system_id = colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default();
+                    let solar_system_name = if let Some(name) = system_names.get(&solar_system_id) {
+                        name.clone()
+                    } else {
+                        let name = esi.universe_name(solar_system_id).await.ok().flatten()
+                            .unwrap_or_else(|| format!("System {solar_system_id}"));
+                        system_names.insert(solar_system_id, name.clone());
+                        name
+                    };
                     let planet_name = esi.universe_name(planet_id).await.ok().flatten()
                         .unwrap_or_else(|| format!("{} Planet", colony.get("planet_type").and_then(Value::as_str).unwrap_or("Unknown")));
                     character_snapshots.push(PiPlanetSnapshot {
@@ -138,7 +149,8 @@ impl PiService {
                         character_name: character.name.clone(),
                         planet_id,
                         planet_name,
-                        solar_system_id: colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default(),
+                        solar_system_id,
+                        solar_system_name,
                         planet_type: colony.get("planet_type").and_then(Value::as_str).unwrap_or("Unknown").to_string(),
                         upgrade_level: colony.get("upgrade_level").and_then(Value::as_u64).unwrap_or_default() as u8,
                         num_pins: colony.get("num_pins").and_then(Value::as_u64).unwrap_or_default() as u32,

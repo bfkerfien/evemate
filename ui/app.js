@@ -314,7 +314,7 @@ function piCountdown(expiry){
   const hours=Math.floor(ms/3600000),days=Math.floor(hours/24),mins=Math.floor((ms%3600000)/60000);
   return days?days+"d "+(hours%24)+"h":hours+"h "+mins+"m";
 }
-function piPlanetLabel(p){return [p.planet_name,p.planet_type].filter(Boolean).join(" ")||"Unknown planet";}
+function piPlanetLabel(p){return [p.solar_system_name||p.planet_name,p.planet_type].filter(Boolean).join(" ")||"Unknown planet";}
 function renderPiPlanner(planner){
   currentPiPlanner=planner;
   const options=planner.options||[];
@@ -360,13 +360,13 @@ function renderPiPlanner(planner){
   for(const option of options.filter(row=>row.selected)){
     const key=[option.character_id,option.planet_id,option.purchased_p1_type_id].join(":");
     let line=shopping.get(key);
-    if(!line){line={character_name:option.character_name,character_id:option.character_id,planet_id:option.planet_id,planet_type:option.planet_type,planet_name:option.planet_name,type_name:option.purchased_p1_name,type_id:option.purchased_p1_type_id,quantity16Days:0,jita_sell_price:option.jita_input_sell_price};shopping.set(key,line);}
+    if(!line){line={character_name:option.character_name,character_id:option.character_id,planet_id:option.planet_id,planet_type:option.planet_type,planet_name:option.planet_name,solar_system_name:option.solar_system_name,type_name:option.purchased_p1_name,type_id:option.purchased_p1_type_id,quantity16Days:0,jita_sell_price:option.jita_input_sell_price};shopping.set(key,line);}
     line.quantity16Days+=92160;
   }
   const lines=[...shopping.values()];
   $("pi-shopping-table").innerHTML=lines.length?lines.map(line=>{
     const cost=line.jita_sell_price==null?null:Number(line.jita_sell_price)*line.quantity16Days;
-    return '<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc([line.planet_name,line.planet_type].filter(Boolean).join(" "))+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(line.quantity16Days).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(cost==null?"No quote":esc(isk(cost)))+'</td></tr>';
+    return '<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc([line.solar_system_name||line.planet_name,line.planet_type].filter(Boolean).join(" "))+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(line.quantity16Days).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(cost==null?"No quote":esc(isk(cost)))+'</td></tr>';
   }).join(""):'<tr><td colspan="5" class="muted">Select production options above to build the 16-day shopping list.</td></tr>';
 }
 async function loadPi(){
