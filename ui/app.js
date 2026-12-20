@@ -304,7 +304,7 @@ async function loadPi(){
   $("pi-last-sync").title=state.last_error||"";
   $("pi-planets-table").innerHTML=planets.length?planets.map(p=>{
     const e=piExpiry(p.detail),status=e&&e<=Date.now()?"Expired":e&&e-Date.now()<86400000?"Attention":"Running / no expiry";
-    return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(p.planet_type)+' · '+esc(p.planet_id)+'</td><td>'+esc(p.solar_system_id)+'</td><td class="number">'+Number(p.num_pins||0)+'</td><td>'+esc(piCountdown(e))+'</td><td><span class="pill">'+esc(status)+'</span></td></tr>';
+    return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(p.planet_type)+' · '+esc(p.planet_id)+'</td><td>'+esc(p.solar_system_id)+'</td><td class="number">'+Number(p.num_pins||0)+'</td><td>Loading extractor data…</td><td>'+esc(piCountdown(e))+'</td><td><span class="pill">'+esc(status)+'</span></td></tr>';
   }).join(""):'<tr><td colspan="7" class="muted">No PI colonies found. Connect each character with the PI ESI permission, then sync.</td></tr>';
   if(state.last_error)notice("PI sync error: "+state.last_error,true);
   try {
