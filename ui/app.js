@@ -8,6 +8,7 @@ let sessions = [];
 let currentPiPlanets = [];
 // Register the PI action before the rest of the page initialization. This keeps
 // the button responsive even if an unrelated dashboard initializer fails later.
+let piSelectionWrites = Promise.resolve();
 const piSyncButton = $("pi-sync-button");
 piSyncButton?.addEventListener("click", async (event) => {
   event.preventDefault();
@@ -18,10 +19,21 @@ piSyncButton?.addEventListener("click", async (event) => {
   button.textContent = "↻ SYNCING PI…";
   notice("PI sync started. Contacting EVE ESI for the three tracked characters…");
   try {
-    // Capture the persisted recipe choices before refreshing ESI snapshots.
-    // A PI sync must never clear the user's production selections.
-    const beforeSync = await invoke("get_pi_planner");
-    const selectedKeys = (beforeSync.options || []).filter(option => option.selected).map(option => option.key);
+    // Flush any checkbox write before syncing, then snapshot the actual checked
+    // controls. The planner response can lag the UI while a selection write is
+    // still in flight, so it is not a safe source of truth here.
+    await piSelectionWrites;
+    const selectedKeys = [...document.querySelectorAll(".pi-option-check:checked")]
+      .map(checkbox => checkbox.dataset.key)
+      .filter(Boolean);
+    const visibleKeys = [...document.querySelectorAll(".pi-option-check")]
+      .map(checkbox => checkbox.dataset.key)
+      .filter(Boolean);
+    for (const key of visibleKeys) {
+      await invoke("set_pi_option_selected", { key, selected: selectedKeys.includes(key) });
+    }
+    // Persist selected recipes before the ESI refresh. The backend sync must
+    // leave this file untouched; re-apply the snapshot afterward as a guard.
     const message = await invoke("sync_pi_now");
     for (const key of selectedKeys) {
       await invoke("set_pi_option_selected", { key, selected: true });
@@ -399,7 +411,11 @@ $("pi-options-table")?.addEventListener("change",async event=>{
   checkbox.disabled=true;
   const selected=checkbox.checked;
   try {
-    await invoke("set_pi_option_selected",{key:checkbox.dataset.key,selected});
+    const write = piSelectionWrites.then(() =>
+      invoke("set_pi_option_selected",{key:checkbox.dataset.key,selected})
+    );
+    piSelectionWrites = write.catch(() => {});
+    await write;
     const planner=await invoke("get_pi_planner");
     renderPiPlanner(planner);
   } catch(error) {
