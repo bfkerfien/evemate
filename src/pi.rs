@@ -175,6 +175,12 @@ impl PiService {
     ) -> Result<EsiClient, PiError> {
         let refreshed = self.oauth.refresh(client_id, &tokens.refresh_token).await?;
         let identity = self.oauth.verify_access_token(&refreshed.access_token, client_id).await?;
+        if identity.character_id != character.character_id {
+            return Err(PiError::Auth(EsiAuthError::InvalidResponse(format!(
+                "refreshed EVE SSO token belongs to character {}, not {}; reconnect this character in Settings",
+                identity.character_id, character.character_id
+            ))));
+        }
         if !identity.scopes.iter().any(|scope| scope == "esi-planets.manage_planets.v1") {
             return Err(PiError::Auth(EsiAuthError::InvalidResponse(
                 format!(
