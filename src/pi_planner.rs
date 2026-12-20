@@ -1,7 +1,7 @@
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::{BTreeMap, BTreeSet, HashMap}, thread};
+use std::{collections::{BTreeMap, BTreeSet, HashMap}};
 use thiserror::Error;
 
 use crate::{AppSettings, AppStorage, EsiClient, MarketPrice, PiPlanetSnapshot};
@@ -131,7 +131,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                 let batches_per_hour = 3600.0 / cycle_time as f64 * FACILITIES_PER_PLANET as f64;
                 let output_per_hour = (output_qty as f64 * batches_per_hour).floor() as u64;
                 let purchased_per_hour = (purchased_qty as f64 * batches_per_hour).ceil() as u64;
-                let key = format!("{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id);
+                let key = format!("{}:{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id, extracted_id);
                 relevant_type_ids.insert(*extracted_id);
                 relevant_type_ids.insert(purchased_row.type_id);
                 relevant_type_ids.insert(output.type_id);
