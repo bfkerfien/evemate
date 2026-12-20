@@ -251,11 +251,23 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     for indices in selected_by_planet.values() {
         let base = FACILITIES_PER_PLANET / indices.len() as u64;
         let remainder = FACILITIES_PER_PLANET % indices.len() as u64;
+        // Multiple selected P2 recipes may consume the same locally produced
+        // P1. Share that planet's hourly P1 pool rather than counting it once
+        // for every candidate recipe.
+        let mut remaining_p1: BTreeMap<u32, u64> = BTreeMap::new();
+        for index in indices {
+            let option = &candidates[*index];
+            remaining_p1.entry(option.extracted_p1_type_id)
+                .and_modify(|supply| *supply = (*supply).max(option.extracted_p1_supply_per_hour))
+                .or_insert(option.extracted_p1_supply_per_hour);
+        }
         for (position, index) in indices.iter().enumerate() {
             let facilities = base + if (position as u64) < remainder { 1 } else { 0 };
             let option = &mut candidates[*index];
             option.facilities_assigned = facilities;
-            let (output, purchased) = p2_hourly_production(option.extracted_p1_supply_per_hour, facilities);
+            let available = remaining_p1.entry(option.extracted_p1_type_id).or_default();
+            let (output, purchased) = p2_hourly_production(*available, facilities);
+            *available = available.saturating_sub(purchased);
             option.output_per_hour = output;
             option.purchased_input_per_hour = purchased;
         }
