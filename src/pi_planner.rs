@@ -7,6 +7,9 @@ use thiserror::Error;
 use crate::{AppSettings, AppStorage, EsiClient, MarketPrice, PiPlanetSnapshot, TypeMetadata};
 
 const FACILITIES_PER_PLANET: u64 = 6;
+const P2_INPUT_PER_FACILITY_PER_HOUR: u64 = 40;
+const P2_OUTPUT_PER_FACILITY_PER_HOUR: u64 = 5;
+const P2_CYCLE_SECONDS: u64 = 3600;
 const MARKET_CACHE_SECONDS: i64 = 300;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -29,6 +32,8 @@ pub struct PiPlannerOption {
     pub facilities_assigned: u64,
     pub output_per_hour_per_facility: u64,
     pub purchased_input_per_hour_per_facility: u64,
+    /// Local extracted P1 available to this recipe, before allocating AIFs.
+    pub extracted_p1_supply_per_hour: u64,
     pub output_per_hour: u64,
     pub purchased_input_per_hour: u64,
     pub jita_output_buy_price: Option<f64>,
@@ -183,29 +188,28 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
 
         if local_p1_supply.is_empty() { continue; }
         for schematic in &schematics {
-            let Some(cycle_time) = schematic.cycle_time.filter(|value| *value > 0) else { continue; };
+            // P1→P2 recipes are a fixed game mechanic: 40 units of each
+            // P1 input produce 5 P2 in one 60-minute AIF cycle. Do not derive
+            // hourly production by dividing a planet-wide capped total by six.
+            if schematic.cycle_time != Some(P2_CYCLE_SECONDS) { continue; }
             let rows = &schematic.types;
             let inputs: Vec<&SchematicType> = rows.iter().filter(|row| is_input(row.is_input.as_ref())).collect();
             let outputs: Vec<&SchematicType> = rows.iter().filter(|row| !is_input(row.is_input.as_ref())).collect();
             if inputs.len() != 2 || outputs.len() != 1 { continue; }
+            if inputs.iter().any(|row| row.quantity != Some(P2_INPUT_PER_FACILITY_PER_HOUR)) { continue; }
             let output = outputs[0];
-            let Some(output_qty) = output.quantity.filter(|quantity| *quantity > 0) else { continue; };
+            if output.quantity != Some(P2_OUTPUT_PER_FACILITY_PER_HOUR) { continue; }
 
             for extracted_p1 in &inputs {
                 let Some((p1_supply_per_hour, _p0_type_id)) = local_p1_supply.get(&extracted_p1.type_id) else { continue; };
                 let Some(purchased_row) = inputs.iter().find(|row| row.type_id != extracted_p1.type_id) else { continue; };
                 let (Some(extracted_p1_qty), Some(purchased_qty)) = (extracted_p1.quantity, purchased_row.quantity) else { continue; };
-                if extracted_p1_qty == 0 || purchased_qty == 0 { continue; }
+                if extracted_p1_qty != P2_INPUT_PER_FACILITY_PER_HOUR || purchased_qty != P2_INPUT_PER_FACILITY_PER_HOUR { continue; }
 
-                // Six AIFs are the planet-wide P2 cap. P0 extraction and its
-                // P1 conversion can impose a lower cap on the extracted input.
-                let aif_batches_per_hour = (3600.0 / cycle_time as f64) * FACILITIES_PER_PLANET as f64;
-                let p1_limited_batches = *p1_supply_per_hour as f64 / extracted_p1_qty as f64;
-                let batches_per_hour = aif_batches_per_hour.min(p1_limited_batches);
-                let output_per_hour = (output_qty as f64 * batches_per_hour).floor() as u64;
-                let purchased_per_hour = (purchased_qty as f64 * batches_per_hour).ceil() as u64;
-                let output_per_facility = output_per_hour / FACILITIES_PER_PLANET;
-                let purchased_per_facility = purchased_per_hour / FACILITIES_PER_PLANET;
+                let (output_per_hour, purchased_per_hour) =
+                    p2_hourly_production(*p1_supply_per_hour, FACILITIES_PER_PLANET);
+                let output_per_facility = P2_OUTPUT_PER_FACILITY_PER_HOUR;
+                let purchased_per_facility = P2_INPUT_PER_FACILITY_PER_HOUR;
                 let key = format!("{}:{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id, extracted_p1.type_id);
                 relevant_type_ids.insert(purchased_row.type_id);
                 relevant_type_ids.insert(output.type_id);
@@ -222,10 +226,11 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                     extracted_p1_type_id: extracted_p1.type_id,
                     purchased_p1_type_id: purchased_row.type_id,
                     output_type_id: output.type_id,
-                    cycle_time_seconds: cycle_time,
+                    cycle_time_seconds: P2_CYCLE_SECONDS,
                     facilities_assigned: FACILITIES_PER_PLANET,
                     output_per_hour_per_facility: output_per_facility,
                     purchased_input_per_hour_per_facility: purchased_per_facility,
+                    extracted_p1_supply_per_hour: *p1_supply_per_hour,
                     output_per_hour,
                     purchased_input_per_hour: purchased_per_hour,
                     selected: false,
@@ -250,8 +255,9 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
             let facilities = base + if (position as u64) < remainder { 1 } else { 0 };
             let option = &mut candidates[*index];
             option.facilities_assigned = facilities;
-            option.output_per_hour = option.output_per_hour_per_facility * facilities;
-            option.purchased_input_per_hour = option.purchased_input_per_hour_per_facility * facilities;
+            let (output, purchased) = p2_hourly_production(option.extracted_p1_supply_per_hour, facilities);
+            option.output_per_hour = output;
+            option.purchased_input_per_hour = purchased;
         }
     }
 
@@ -392,6 +398,18 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     })
 }
 
+/// Returns P2 output and purchased P1 required per hour for the assigned
+/// AIF count, capped by this planet's locally produced first P1 input.
+fn p2_hourly_production(local_p1_supply_per_hour: u64, facilities: u64) -> (u64, u64) {
+    let facility_cycles = facilities;
+    let p1_limited_cycles = local_p1_supply_per_hour / P2_INPUT_PER_FACILITY_PER_HOUR;
+    let cycles = facility_cycles.min(p1_limited_cycles);
+    (
+        cycles * P2_OUTPUT_PER_FACILITY_PER_HOUR,
+        cycles * P2_INPUT_PER_FACILITY_PER_HOUR,
+    )
+}
+
 fn localized_text(value: &Value) -> Option<String> {
     value.as_str().map(str::to_string).or_else(|| {
         ["en", "en-us", "en-US"].iter()
@@ -461,6 +479,21 @@ fn extractor_rows(planet: &PiPlanetSnapshot) -> Vec<PiExtraction> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn six_aifs_produce_thirty_p2_when_local_supply_is_240() {
+        assert_eq!(p2_hourly_production(240, 6), (30, 240));
+    }
+
+    #[test]
+    fn production_is_limited_by_local_extracted_p1() {
+        assert_eq!(p2_hourly_production(80, 6), (10, 80));
+    }
+
+    #[test]
+    fn selected_facility_count_scales_exactly() {
+        assert_eq!(p2_hourly_production(240, 2), (10, 80));
+    }
 
     #[test]
     fn parses_ccp_nested_planet_schematic_record() {
