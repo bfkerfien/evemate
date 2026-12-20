@@ -75,19 +75,19 @@ pub struct PiPlannerResult {
 
 #[derive(Debug, Clone, Deserialize)]
 struct Schematic {
-    #[serde(rename = "schematicID")]
+    #[serde(rename = "_key")]
     schematic_id: u64,
-    #[serde(rename = "schematicName")]
+    #[serde(rename = "name")]
     schematic_name: Option<Value>,
     #[serde(rename = "cycleTime")]
     cycle_time: Option<u64>,
+    #[serde(rename = "types")]
+    types: Vec<SchematicType>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 struct SchematicType {
-    #[serde(rename = "schematicID")]
-    schematic_id: u64,
-    #[serde(rename = "typeID")]
+    #[serde(rename = "_key")]
     type_id: u32,
     quantity: Option<u64>,
     #[serde(rename = "isInput")]
@@ -117,23 +117,17 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     let esi = EsiClient::public(&settings.esi_user_agent)?;
 
     let mut schematic_values: Vec<Value> = storage.read("pi_sde_schematics.json").unwrap_or_default();
-    let mut type_map_values: Vec<Value> = storage.read("pi_sde_type_map.json").unwrap_or_default();
     let cache_updated: Option<DateTime<Utc>> = storage.read("pi_sde_cache_updated.json").unwrap_or(None);
     let cache_stale = cache_updated
         .is_none_or(|updated| Utc::now().signed_duration_since(updated) >= ChronoDuration::hours(24));
-    if cache_stale || schematic_values.is_empty() || type_map_values.is_empty() {
-        match tokio::try_join!(
-            esi.sde_table_jsonl("planetSchematics"),
-            esi.sde_table_jsonl("planetSchematicsTypeMap")
-        ) {
-            Ok((new_schematics, new_type_map)) => {
+    if cache_stale || schematic_values.is_empty() {
+        match esi.sde_table_jsonl("planetSchematics").await {
+            Ok(new_schematics) => {
                 schematic_values = new_schematics;
-                type_map_values = new_type_map;
                 storage.write("pi_sde_schematics.json", &schematic_values)?;
-                storage.write("pi_sde_type_map.json", &type_map_values)?;
                 storage.write("pi_sde_cache_updated.json", &Some(Utc::now()))?;
             }
-            Err(error) if !schematic_values.is_empty() && !type_map_values.is_empty() => {
+            Err(error) if !schematic_values.is_empty() => {
                 // Keep the last known-good flatfile catalogue during a temporary SDE outage.
                 let _ = error;
             }
@@ -142,13 +136,6 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     }
     let schematics: Vec<Schematic> = schematic_values.into_iter()
         .filter_map(|value| serde_json::from_value(value).ok()).collect();
-    let type_rows: Vec<SchematicType> = type_map_values.into_iter()
-        .filter_map(|value| serde_json::from_value(value).ok()).collect();
-
-    let mut by_schematic: HashMap<u64, Vec<SchematicType>> = HashMap::new();
-    for row in type_rows {
-        by_schematic.entry(row.schematic_id).or_default().push(row);
-    }
 
     let mut candidates: Vec<PiPlannerOption> = Vec::new();
     let mut relevant_type_ids = BTreeSet::new();
@@ -161,7 +148,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
         if extracted.is_empty() { continue; }
         for schematic in &schematics {
             let Some(cycle_time) = schematic.cycle_time.filter(|value| *value > 0) else { continue; };
-            let rows = by_schematic.get(&schematic.schematic_id).cloned().unwrap_or_default();
+            let rows = &schematic.types;
             let inputs: Vec<&SchematicType> = rows.iter().filter(|row| is_input(row.is_input.as_ref())).collect();
             let outputs: Vec<&SchematicType> = rows.iter().filter(|row| !is_input(row.is_input.as_ref())).collect();
             if inputs.len() != 2 || outputs.len() != 1 { continue; }
