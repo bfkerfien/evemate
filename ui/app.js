@@ -286,8 +286,8 @@ function renderPiPlanner(planner){
     const profit=option.estimated_profit_per_hour_isk;
     const profitText=profit==null?"No Jita quote":isk(profit);
     const profitClass=profit==null?"muted":profit>=0?"positive":"negative";
-    return '<tr><td><input type="checkbox" class="pi-option-check" data-key="'+esc(option.key)+'" '+(option.selected?"checked":"")+' aria-label="Include '+esc(option.output_name)+' on '+esc(option.planet_id)+'"></td><td>'+esc(option.character_name)+'<br><span class="muted">'+esc(option.planet_type)+' · '+esc(option.planet_id)+'</span></td><td>'+esc(option.output_name)+'</td><td>'+esc(option.extracted_p1_name)+'</td><td>'+esc(option.purchased_p1_name)+'<br><span class="muted">'+(option.jita_input_sell_price==null?"No Jita sell quote":isk(option.jita_input_sell_price))+'</span></td><td class="number">'+Number(option.output_per_hour||0).toLocaleString()+'</td><td class="number">'+Number(option.purchased_input_per_hour||0).toLocaleString()+'</td><td class="number '+profitClass+'">'+profitText+'</td></tr>';
-  }).join(""):'<tr><td colspan="8" class="muted">No P1-to-P2 production options found. Check that PI sync returned extractor product details for your planets.</td></tr>';
+    return '<tr><td><input type="checkbox" class="pi-option-check" data-key="'+esc(option.key)+'" '+(option.selected?"checked":"")+' aria-label="Include '+esc(option.output_name)+' on '+esc(option.planet_id)+'"></td><td class="number">'+Number(option.facilities_assigned||0)+'</td><td>'+esc(option.character_name)+'<br><span class="muted">'+esc(option.planet_type)+' · '+esc(option.planet_id)+'</span></td><td>'+esc(option.output_name)+'</td><td>'+esc(option.extracted_p1_name)+'</td><td>'+esc(option.purchased_p1_name)+'<br><span class="muted">'+(option.jita_input_sell_price==null?"No Jita sell quote":isk(option.jita_input_sell_price))+'</span></td><td class="number">'+Number(option.output_per_hour||0).toLocaleString()+'</td><td class="number">'+Number(option.purchased_input_per_hour||0).toLocaleString()+'</td><td class="number '+profitClass+'">'+profitText+'</td></tr>';
+  }).join(""):'<tr><td colspan="9" class="muted">No P1-to-P2 production options found. Check that PI sync returned extractor product details for your planets.</td></tr>';
   const lines=planner.shopping_list||[];
   $("pi-shopping-table").innerHTML=lines.length?lines.map(line=>'<tr><td>'+esc(line.character_name)+'<br><span class="muted">'+esc(line.planet_type)+' · '+esc(line.planet_id)+'</span></td><td>'+esc(line.type_name)+'</td><td class="number">'+Number(line.quantity_per_hour||0).toLocaleString()+'</td><td class="number">'+(line.jita_sell_price==null?"No quote":esc(isk(line.jita_sell_price)))+'</td><td class="number">'+(line.estimated_cost_per_hour_isk==null?"No quote":esc(isk(line.estimated_cost_per_hour_isk)))+'</td></tr>').join(""):'<tr><td colspan="5" class="muted">Select production options above to build the shopping list.</td></tr>';
 }
@@ -311,7 +311,7 @@ async function loadPi(){
     const planner=await invoke("get_pi_planner");
     renderPiPlanner(planner);
   } catch(error) {
-    $("pi-options-table").innerHTML='<tr><td colspan="8" class="muted">Planner data unavailable: '+esc(error)+'</td></tr>';
+    $("pi-options-table").innerHTML='<tr><td colspan="9" class="muted">Planner data unavailable: '+esc(error)+'</td></tr>';
     notice("PI planner error: "+String(error),true);
   }
 }
