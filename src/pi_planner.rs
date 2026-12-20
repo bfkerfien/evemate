@@ -78,7 +78,7 @@ pub struct PiPlannerResult {
 
 #[derive(Debug, Clone, Deserialize)]
 struct Schematic {
-    #[serde(rename = "_key")]
+    #[serde(rename = "schematicID")]
     schematic_id: u64,
     #[serde(rename = "name")]
     schematic_name: Option<Value>,
@@ -90,7 +90,7 @@ struct Schematic {
 
 #[derive(Debug, Clone, Deserialize)]
 struct SchematicType {
-    #[serde(rename = "_key")]
+    #[serde(rename = "typeID")]
     type_id: u32,
     quantity: Option<u64>,
     #[serde(rename = "isInput")]
@@ -379,14 +379,14 @@ mod tests {
     #[test]
     fn parses_ccp_nested_planet_schematic_record() {
         let value = json!({
-            "_key": 65,
+            "schematicID": 65,
             "cycleTime": 3600,
             "name": {"en": "Superconductors"},
             "pins": [2469, 2470],
             "types": [
-                {"_key": 2393, "isInput": true, "quantity": 40},
-                {"_key": 2396, "isInput": true, "quantity": 40},
-                {"_key": 2389, "isInput": false, "quantity": 5}
+                {"typeID": 2393, "isInput": true, "quantity": 40},
+                {"typeID": 2396, "isInput": true, "quantity": 40},
+                {"typeID": 2389, "isInput": false, "quantity": 5}
             ]
         });
         let schematic: Schematic = serde_json::from_value(value).unwrap();
