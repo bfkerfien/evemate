@@ -46,11 +46,12 @@ pub enum PiError {
 pub struct PiService {
     storage: Arc<AppStorage>,
     oauth: EsiOAuthClient,
+    sync_lock: tokio::sync::Mutex<()>,
 }
 
 impl PiService {
     pub fn new(storage: Arc<AppStorage>) -> Result<Self, EsiAuthError> {
-        Ok(Self { storage, oauth: EsiOAuthClient::new()? })
+        Ok(Self { storage, oauth: EsiOAuthClient::new()?, sync_lock: tokio::sync::Mutex::new(()) })
     }
 
     pub fn planets(&self) -> Result<Vec<PiPlanetSnapshot>, PiError> {
@@ -62,6 +63,9 @@ impl PiService {
     }
 
     pub async fn sync_once(&self) -> Result<usize, PiError> {
+        // The background worker and manual Sync button share one token vault.
+        // Serialize syncs so they cannot race refresh-token rotation or overwrite snapshots.
+        let _sync_guard = self.sync_lock.lock().await;
         let settings: AppSettings = self.storage.read("settings.json")?;
         let client_id = settings.esi_client_id.as_deref().ok_or(PiError::MissingClientId)?;
         let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
