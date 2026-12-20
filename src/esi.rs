@@ -405,7 +405,7 @@ impl EsiClient {
     }
 
     pub async fn sde_table_jsonl(&self, table: &str) -> Result<Vec<serde_json::Value>, EsiError> {
-        if !matches!(table, "planetSchematics" | "planetSchematicsTypeMap") {
+        if table != "planetSchematics" {
             return Err(EsiError::InvalidResponse("unsupported SDE table requested".into()));
         }
         let url = format!("{SDE_BASE_URL}/{table}.jsonl");
