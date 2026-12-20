@@ -8,6 +8,7 @@ use tokio::time::sleep;
 use crate::models::{AssetRecord, WalletEntry};
 
 const ESI_BASE_URL: &str = "https://esi.evetech.net/latest";
+const SDE_BASE_URL: &str = "https://sde.evetech.net/tranquility/latest";
 const JITA_REGION_ID: u64 = 10_000_002;
 const JITA_STATION_ID: u64 = 60_003_760;
 const MAX_PAGES: u32 = 1_000;
@@ -219,8 +220,12 @@ impl EsiClient {
             .await
     }
 
+    /// Static universe data moved out of ESI; resolve item metadata through CCP SDE.
     pub async fn universe_type_info(&self, type_id: u32) -> Result<EsiTypeInfo, EsiError> {
-        self.get_one(&format!("/universe/types/{type_id}/")).await
+        let record = self.get_sde_record("types", type_id).await?;
+        let name = sde_localized_string(record.get("name")).unwrap_or_else(|| format!("Type {type_id}"));
+        let volume = record.get("volume").and_then(serde_json::Value::as_f64);
+        Ok(EsiTypeInfo { name, volume })
     }
 
     pub async fn character_info(&self, character_id: u64) -> Result<EsiCharacterInfo, EsiError> {
@@ -228,7 +233,11 @@ impl EsiClient {
     }
 
     pub async fn universe_station_info(&self, station_id: u64) -> Result<EsiStationInfo, EsiError> {
-        self.get_one(&format!("/universe/stations/{station_id}/")).await
+        let record = self.get_sde_record("npcStations", station_id).await?;
+        let system_id = record.get("solarSystemID").and_then(serde_json::Value::as_u64)
+            .ok_or_else(|| EsiError::InvalidResponse(format!("SDE station {station_id} has no solarSystemID")))?;
+        let name = sde_localized_string(record.get("name")).unwrap_or_else(|| format!("Station {station_id}"));
+        Ok(EsiStationInfo { name, system_id })
     }
 
     pub async fn universe_structure_info(&self, structure_id: u64) -> Result<EsiStructureInfo, EsiError> {
@@ -236,7 +245,11 @@ impl EsiClient {
     }
 
     pub async fn universe_system_info(&self, system_id: u64) -> Result<EsiSystemInfo, EsiError> {
-        self.get_one(&format!("/universe/systems/{system_id}/")).await
+        let record = self.get_sde_record("mapSolarSystems", system_id).await?;
+        let name = sde_localized_string(record.get("name")).unwrap_or_else(|| format!("System {system_id}"));
+        let region_id = record.get("regionID").and_then(serde_json::Value::as_u64)
+            .ok_or_else(|| EsiError::InvalidResponse(format!("SDE system {system_id} has no regionID")))?;
+        Ok(EsiSystemInfo { name, region_id })
     }
 
     /// Lists a character's PI colonies. Requires esi-planets.manage_planets.v1.
@@ -386,6 +399,12 @@ impl EsiClient {
         Err(EsiError::InvalidResponse("ESI journal pagination exceeded the safety limit".into()))
     }
 
+    async fn get_sde_record(&self, table: &str, id: u64) -> Result<serde_json::Value, EsiError> {
+        let url = format!("{SDE_BASE_URL}/{table}/{id}.json");
+        let response = self.http.get(url).send().await?.error_for_status()?;
+        Ok(response.json().await?)
+    }
+
     async fn get_one<T: DeserializeOwned>(&self, path: &str) -> Result<T, EsiError> {
         let url = format!("{}{}", self.base_url, path);
         Ok(self.http.get(url).send().await?.error_for_status()?.json().await?)
@@ -470,6 +489,15 @@ impl EsiClient {
 
         Err(EsiError::RateLimited)
     }
+}
+
+fn sde_localized_string(value: Option<&serde_json::Value>) -> Option<String> {
+    let value = value?;
+    value.as_str().map(str::to_string).or_else(|| {
+        ["en", "en-us", "en-US"].iter()
+            .find_map(|locale| value.get(*locale).and_then(serde_json::Value::as_str))
+            .map(str::to_string)
+    })
 }
 
 #[cfg(test)]
