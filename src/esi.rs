@@ -236,7 +236,7 @@ impl EsiClient {
         let record = self.get_sde_record("npcStations", station_id).await?;
         let system_id = record.get("solarSystemID").and_then(serde_json::Value::as_u64)
             .ok_or_else(|| EsiError::InvalidResponse(format!("SDE station {station_id} has no solarSystemID")))?;
-        let name = sde_localized_string(record.get("name")).unwrap_or_else(|| format!("Station {station_id}"));
+        let name = sde_localized_string(record.get("name").or_else(|| record.get("stationName"))).unwrap_or_else(|| format!("Station {station_id}"));
         Ok(EsiStationInfo { name, system_id })
     }
 
