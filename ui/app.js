@@ -274,7 +274,9 @@ async function checkForUpdatesOnLaunch(){
     notice(`EVE Mate ${update.latest_version} is available. Downloading and installing automatically...`);
     await invoke("install_app_update", { installerUrl: update.installer_url });
   } catch (error) {
-    console.warn("EVE Mate update check failed:", error);
+    const message = String(error && error.message ? error.message : error);
+    console.error("EVE Mate update check failed:", error);
+    notice("Automatic update failed: " + message + ". You can download the latest installer from the EVE Mate GitHub Releases page.", true);
   }
 }
 
