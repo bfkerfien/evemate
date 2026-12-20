@@ -399,6 +399,19 @@ impl EsiClient {
         Err(EsiError::InvalidResponse("ESI journal pagination exceeded the safety limit".into()))
     }
 
+    pub async fn sde_table_jsonl(&self, table: &str) -> Result<Vec<serde_json::Value>, EsiError> {
+        if !matches!(table, "planetSchematics" | "planetSchematicsTypeMap") {
+            return Err(EsiError::InvalidResponse("unsupported SDE table requested".into()));
+        }
+        let url = format!("{SDE_BASE_URL}/{table}.jsonl");
+        let response = self.http.get(url).send().await?.error_for_status()?;
+        let body = response.text().await?;
+        body.lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| serde_json::from_str(line).map_err(|error| EsiError::InvalidResponse(error.to_string())))
+            .collect()
+    }
+
     async fn get_sde_record(&self, table: &str, id: u64) -> Result<serde_json::Value, EsiError> {
         let url = format!("{SDE_BASE_URL}/{table}/{id}.json");
         let response = self.http.get(url).send().await?.error_for_status()?;
