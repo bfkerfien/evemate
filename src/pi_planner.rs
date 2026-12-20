@@ -145,10 +145,33 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
     let mut extractions = Vec::new();
     for planet in &planets {
         let planet_extractions = extractor_rows(planet);
-        let extracted: BTreeSet<u32> = planet_extractions.iter().map(|row| row.type_id).collect();
-        relevant_type_ids.extend(extracted.iter().copied());
-        extractions.extend(planet_extractions);
-        if extracted.is_empty() { continue; }
+        extractions.extend(planet_extractions.clone());
+        if planet_extractions.is_empty() { continue; }
+
+        // ESI extractor pins produce P0 raw materials, never P1. Convert each
+        // extracted P0 through its one-input P1 schematic to determine the
+        // actual P1 supply available to the planet's P2 Advanced Industry Facilities.
+        let mut local_p1_supply: BTreeMap<u32, (u64, u64)> = BTreeMap::new();
+        for extraction in &planet_extractions {
+            relevant_type_ids.insert(extraction.type_id);
+            for p1_schematic in &schematics {
+                let rows = &p1_schematic.types;
+                let inputs: Vec<&SchematicType> = rows.iter().filter(|row| is_input(row.is_input.as_ref())).collect();
+                let outputs: Vec<&SchematicType> = rows.iter().filter(|row| !is_input(row.is_input.as_ref())).collect();
+                if inputs.len() != 1 || outputs.len() != 1 { continue; }
+                let p0_input = inputs[0];
+                let p1_output = outputs[0];
+                if p0_input.type_id != extraction.type_id { continue; }
+                let (Some(p0_qty), Some(p1_qty)) = (p0_input.quantity.filter(|v| *v > 0), p1_output.quantity.filter(|v| *v > 0)) else { continue; };
+                let p1_per_hour = ((extraction.quantity_per_hour as f64 / p0_qty as f64) * p1_qty as f64).floor() as u64;
+                if p1_per_hour == 0 { continue; }
+                let entry = local_p1_supply.entry(p1_output.type_id).or_insert((0, p0_input.type_id as u64));
+                entry.0 = entry.0.saturating_add(p1_per_hour);
+                relevant_type_ids.insert(p1_output.type_id);
+            }
+        }
+
+        if local_p1_supply.is_empty() { continue; }
         for schematic in &schematics {
             let Some(cycle_time) = schematic.cycle_time.filter(|value| *value > 0) else { continue; };
             let rows = &schematic.types;
@@ -157,23 +180,25 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
             if inputs.len() != 2 || outputs.len() != 1 { continue; }
             let output = outputs[0];
             let Some(output_qty) = output.quantity.filter(|quantity| *quantity > 0) else { continue; };
-            for extracted_id in &extracted {
-                let Some(extracted_row) = inputs.iter().find(|row| row.type_id == *extracted_id) else { continue; };
-                let Some(purchased_row) = inputs.iter().find(|row| row.type_id != *extracted_id) else { continue; };
-                let (Some(extracted_qty), Some(purchased_qty)) = (extracted_row.quantity, purchased_row.quantity) else { continue; };
-                if extracted_qty == 0 || purchased_qty == 0 { continue; }
 
-                let batches_per_facility_per_hour = 3600.0 / cycle_time as f64;
-                let output_per_facility = (output_qty as f64 * batches_per_facility_per_hour).floor() as u64;
-                let purchased_per_facility = (purchased_qty as f64 * batches_per_facility_per_hour).ceil() as u64;
-                let output_per_hour = output_per_facility * FACILITIES_PER_PLANET;
-                let purchased_per_hour = purchased_per_facility * FACILITIES_PER_PLANET;
-                let key = format!("{}:{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id, extracted_id);
-                relevant_type_ids.insert(*extracted_id);
+            for extracted_p1 in &inputs {
+                let Some((p1_supply_per_hour, _p0_type_id)) = local_p1_supply.get(&extracted_p1.type_id) else { continue; };
+                let Some(purchased_row) = inputs.iter().find(|row| row.type_id != extracted_p1.type_id) else { continue; };
+                let (Some(extracted_p1_qty), Some(purchased_qty)) = (extracted_p1.quantity, purchased_row.quantity) else { continue; };
+                if extracted_p1_qty == 0 || purchased_qty == 0 { continue; }
+
+                // Six AIFs are the planet-wide P2 cap. P0 extraction and its
+                // P1 conversion can impose a lower cap on the extracted input.
+                let aif_batches_per_hour = (3600.0 / cycle_time as f64) * FACILITIES_PER_PLANET as f64;
+                let p1_limited_batches = *p1_supply_per_hour as f64 / extracted_p1_qty as f64;
+                let batches_per_hour = aif_batches_per_hour.min(p1_limited_batches);
+                let output_per_hour = (output_qty as f64 * batches_per_hour).floor() as u64;
+                let purchased_per_hour = (purchased_qty as f64 * batches_per_hour).ceil() as u64;
+                let output_per_facility = output_per_hour / FACILITIES_PER_PLANET;
+                let purchased_per_facility = purchased_per_hour / FACILITIES_PER_PLANET;
+                let key = format!("{}:{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id, extracted_p1.type_id);
                 relevant_type_ids.insert(purchased_row.type_id);
                 relevant_type_ids.insert(output.type_id);
-                // Only the purchased second P1 input and P2 output are market-valued.
-                // The extracted first P1 input is never priced or added to shopping.
                 market_type_ids.insert(purchased_row.type_id);
                 market_type_ids.insert(output.type_id);
                 candidates.push(PiPlannerOption {
@@ -184,7 +209,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                     planet_type: planet.planet_type.clone(),
                     schematic_id: schematic.schematic_id,
                     schematic_name: schematic.schematic_name.as_ref().and_then(localized_text).unwrap_or_default(),
-                    extracted_p1_type_id: *extracted_id,
+                    extracted_p1_type_id: extracted_p1.type_id,
                     purchased_p1_type_id: purchased_row.type_id,
                     output_type_id: output.type_id,
                     cycle_time_seconds: cycle_time,
