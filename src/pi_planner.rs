@@ -78,7 +78,7 @@ struct Schematic {
     #[serde(rename = "schematicID")]
     schematic_id: u64,
     #[serde(rename = "schematicName")]
-    schematic_name: Option<String>,
+    schematic_name: Option<Value>,
     #[serde(rename = "cycleTime")]
     cycle_time: Option<u64>,
 }
@@ -184,7 +184,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                     planet_id: planet.planet_id,
                     planet_type: planet.planet_type.clone(),
                     schematic_id: schematic.schematic_id,
-                    schematic_name: schematic.schematic_name.clone().unwrap_or_default(),
+                    schematic_name: schematic.schematic_name.as_ref().and_then(localized_text).unwrap_or_default(),
                     extracted_p1_type_id: *extracted_id,
                     purchased_p1_type_id: purchased_row.type_id,
                     output_type_id: output.type_id,
@@ -300,6 +300,14 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
         extractions,
         shopping_list: shopping.into_values().collect(),
         last_error: None,
+    })
+}
+
+fn localized_text(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_string).or_else(|| {
+        ["en", "en-us", "en-US"].iter()
+            .find_map(|locale| value.get(*locale).and_then(Value::as_str))
+            .map(str::to_string)
     })
 }
 
