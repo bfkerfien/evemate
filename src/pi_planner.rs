@@ -241,26 +241,9 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
         }
     }
 
-    // The six AIFs are a per-planet total. When several selected recipes share a
-    // planet, divide those six facilities evenly across the selected options.
-    let mut selected_by_planet: BTreeMap<(u64, u64), Vec<usize>> = BTreeMap::new();
-    for (index, option) in candidates.iter().enumerate() {
-        if selected.contains(&option.key) {
-            selected_by_planet.entry((option.character_id, option.planet_id)).or_default().push(index);
-        }
-    }
-    for indices in selected_by_planet.values() {
-        let base = FACILITIES_PER_PLANET / indices.len() as u64;
-        let remainder = FACILITIES_PER_PLANET % indices.len() as u64;
-        for (position, index) in indices.iter().enumerate() {
-            let facilities = base + if (position as u64) < remainder { 1 } else { 0 };
-            let option = &mut candidates[*index];
-            option.facilities_assigned = facilities;
-            let (output, purchased) = p2_hourly_production(0, facilities);
-            option.output_per_hour = output;
-            option.purchased_input_per_hour = purchased;
-        }
-    }
+    // Each checked recipe is an independent six-AIF production plan for its planet.
+    // Do not divide a planet's six factories among alternative recipe choices: each
+    // selected recipe needs the full 240 P1/hour (92,160 over 16 days).
 
     storage.write("pi_market_type_ids.json", &market_type_ids.iter().copied().collect::<Vec<_>>())?;
     let mut metadata: Vec<TypeMetadata> = storage.read("type_names.json").unwrap_or_default();

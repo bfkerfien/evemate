@@ -6,39 +6,6 @@ let corporation = null;
 let settings = null;
 let sessions = [];
 let currentPiPlanets = [];
-const PI_SELECTION_STORAGE_KEY = "evemate.pi.selectedOptions";
-
-function readPiSelectionKeys() {
-  try {
-    const raw = localStorage.getItem(PI_SELECTION_STORAGE_KEY);
-    if (raw === null) return null;
-    const parsed = JSON.parse(raw);
-    return new Set(Array.isArray(parsed) ? parsed.filter(key => typeof key === "string") : []);
-  } catch (_) {
-    return null;
-  }
-}
-function writePiSelectionKeys(keys) {
-  try { localStorage.setItem(PI_SELECTION_STORAGE_KEY, JSON.stringify([...keys])); } catch (_) {}
-}
-async function restorePiSelections(planner) {
-  const options = planner.options || [];
-  let selected = readPiSelectionKeys();
-  if (selected === null) {
-    selected = new Set(options.filter(option => option.selected).map(option => option.key));
-    writePiSelectionKeys(selected);
-  }
-  let changed = false;
-  for (const option of options) {
-    const wanted = selected.has(option.key);
-    if (!!option.selected !== wanted) {
-      await invoke("set_pi_option_selected", { key: option.key, selected: wanted });
-      changed = true;
-    }
-  }
-  return changed ? await invoke("get_pi_planner") : planner;
-}
-
 // Register the PI action before the rest of the page initialization. This keeps
 // the button responsive even if an unrelated dashboard initializer fails later.
 const piSyncButton = $("pi-sync-button");
@@ -412,7 +379,6 @@ async function loadPi(){
   if(state.last_error)notice("PI sync error: "+state.last_error,true);
   try {
     let planner=await invoke("get_pi_planner");
-    planner=await restorePiSelections(planner);
     renderPiPlanner(planner);
   } catch(error) {
     $("pi-options-table").innerHTML='<tr><td colspan="9" class="muted">Planner data unavailable: '+esc(error)+'</td></tr>';
@@ -423,19 +389,13 @@ $("pi-options-table")?.addEventListener("change",async event=>{
   const checkbox=event.target.closest(".pi-option-check");
   if(!checkbox)return;
   checkbox.disabled=true;
-  const selected=readPiSelectionKeys() || new Set([...document.querySelectorAll(".pi-option-check:checked")].map(node=>node.dataset.key));
-  const wasChecked=!checkbox.checked;
-  if(checkbox.checked) selected.add(checkbox.dataset.key); else selected.delete(checkbox.dataset.key);
-  writePiSelectionKeys(selected);
+  const selected=checkbox.checked;
   try {
-    await invoke("set_pi_option_selected",{key:checkbox.dataset.key,selected:checkbox.checked});
-    let planner=await invoke("get_pi_planner");
-    planner=await restorePiSelections(planner);
+    await invoke("set_pi_option_selected",{key:checkbox.dataset.key,selected});
+    const planner=await invoke("get_pi_planner");
     renderPiPlanner(planner);
   } catch(error) {
-    if(wasChecked) selected.add(checkbox.dataset.key); else selected.delete(checkbox.dataset.key);
-    writePiSelectionKeys(selected);
-    checkbox.checked=wasChecked;
+    checkbox.checked=!selected;
     notice("Could not update PI selection: "+String(error),true);
   } finally {
     checkbox.disabled=false;
