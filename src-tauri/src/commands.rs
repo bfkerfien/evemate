@@ -457,35 +457,43 @@ param(
     [Parameter(Mandatory=$true)][string]$InstallerPath,
     [Parameter(Mandatory=$true)][string]$AppPath
 )
+$ErrorActionPreference = 'Stop'
 $logDir = Join-Path $env:LOCALAPPDATA 'EVE Mate'
 $logPath = Join-Path $logDir 'update.log'
 try {
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+    "Updater started: $(Get-Date -Format o)" | Set-Content -LiteralPath $logPath -Encoding UTF8
+    "Installer: $InstallerPath" | Add-Content -LiteralPath $logPath -Encoding UTF8
+    "App: $AppPath; PID: $AppPid" | Add-Content -LiteralPath $logPath -Encoding UTF8
 
-    # The parent app exits immediately after launching this helper. Wait-Process
-    # can race that exit and throw if the PID has already disappeared. Polling
-    # Get-Process handles both cases: still running, or already exited.
-    while (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {
-        Start-Sleep -Milliseconds 500
+    # Wait for the current instance to release its installed files.
+    $deadline = (Get-Date).AddSeconds(90)
+    while ((Get-Process -Id $AppPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 300
     }
-
+    if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {
+        throw "EVE Mate did not exit within 90 seconds; installer was not started."
+    }
     if (-not (Test-Path -LiteralPath $InstallerPath)) {
         throw "Downloaded installer not found: $InstallerPath"
     }
 
+    "Launching silent NSIS installer..." | Add-Content -LiteralPath $logPath -Encoding UTF8
     $installer = Start-Process -FilePath $InstallerPath -ArgumentList '/S' -Wait -PassThru
+    "Installer exit code: $($installer.ExitCode)" | Add-Content -LiteralPath $logPath -Encoding UTF8
     if ($installer.ExitCode -ne 0) {
         throw "EVE Mate installer failed with exit code $($installer.ExitCode)."
     }
 
-    if (Test-Path -LiteralPath $AppPath) {
-        Start-Process -FilePath $AppPath
-    } else {
+    if (-not (Test-Path -LiteralPath $AppPath)) {
         throw "Installation completed, but the application executable was not found at $AppPath."
     }
+    "Update installed; relaunching EVE Mate." | Add-Content -LiteralPath $logPath -Encoding UTF8
+    Start-Process -FilePath $AppPath
+    "Relaunch command submitted." | Add-Content -LiteralPath $logPath -Encoding UTF8
 } catch {
     try {
-        $_ | Out-String | Set-Content -LiteralPath $logPath -Encoding UTF8
+        ($_ | Out-String) | Add-Content -LiteralPath $logPath -Encoding UTF8
     } catch {}
 } finally {
     Remove-Item -LiteralPath $InstallerPath -Force -ErrorAction SilentlyContinue
