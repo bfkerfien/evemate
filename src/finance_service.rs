@@ -35,6 +35,9 @@ pub struct FinanceDashboard {
     pub totals: PeriodTotals,
     pub assets: PochvenAssetTotals,
     pub portfolio: PortfolioTotals,
+    pub daily_snapshots: Vec<crate::DailyNetWorthSnapshot>,
+    pub daily_change_isk: i64,
+    pub daily_change_percent: f64,
     pub timer_days_remaining: i64,
 }
 
@@ -211,6 +214,32 @@ impl<'a> FinanceService<'a> {
             &tracked_ids,
             corporation_id,
         );
+        let mut daily_snapshots: Vec<crate::DailyNetWorthSnapshot> =
+            self.storage.read("daily_net_worth.json")?;
+        let today = now.date_naive().to_string();
+        if daily_snapshots.last().is_none_or(|snapshot| snapshot.date != today) {
+            daily_snapshots.push(crate::DailyNetWorthSnapshot {
+                date: today.clone(),
+                total_isk: portfolio.grand_total_isk,
+                character_assets_isk: portfolio.character_assets_isk,
+                character_wallets_isk: portfolio.character_cash_isk,
+                corporation_assets_isk: portfolio.corporation_assets_isk,
+                corporation_wallets_isk: portfolio.corporation_cash_isk,
+                recorded_at: Some(now),
+            });
+        } else if let Some(snapshot) = daily_snapshots.last_mut() {
+            // Refresh today's mark as ESI and Jita prices change; keep one close-to-current mark per day.
+            snapshot.total_isk = portfolio.grand_total_isk;
+            snapshot.character_assets_isk = portfolio.character_assets_isk;
+            snapshot.character_wallets_isk = portfolio.character_cash_isk;
+            snapshot.corporation_assets_isk = portfolio.corporation_assets_isk;
+            snapshot.corporation_wallets_isk = portfolio.corporation_cash_isk;
+            snapshot.recorded_at = Some(now);
+        }
+        self.storage.write("daily_net_worth.json", &daily_snapshots)?;
+        let previous = daily_snapshots.iter().rev().nth(1).map(|snapshot| snapshot.total_isk).unwrap_or(portfolio.grand_total_isk);
+        let daily_change_isk = portfolio.grand_total_isk.saturating_sub(previous);
+        let daily_change_percent = if previous > 0 { daily_change_isk as f64 * 100.0 / previous as f64 } else { 0.0 };
         let timer_reset = settings.timer_reset_at.unwrap_or(now);
         let elapsed_days = (now.date_naive() - timer_reset.date_naive()).num_days().max(0);
         let timer_days_remaining = (180 - elapsed_days).max(0);
@@ -221,6 +250,9 @@ impl<'a> FinanceService<'a> {
             totals,
             assets,
             portfolio,
+            daily_snapshots,
+            daily_change_isk,
+            daily_change_percent,
             timer_days_remaining,
         })
     }

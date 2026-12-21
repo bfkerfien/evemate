@@ -114,9 +114,6 @@ pub fn save_characters(
             return Err("Character IDs must be valid and unique.".into());
         }
     }
-    if characters.len() > 3 {
-        return Err("Potchven Finance is configured for exactly three tracked characters.".into());
-    }
     storage.write("characters.json", &characters).map_err(err)
 }
 
@@ -231,8 +228,8 @@ pub async fn connect_character(
     let settings: AppSettings = storage.read("settings.json").map_err(err)?;
     let client_id = settings.esi_client_id.as_deref().ok_or("Set the EVE SSO Client ID in Settings first.")?;
     let mut characters: Vec<CharacterRecord> = storage.read("characters.json").map_err(err)?;
-    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 3 {
-        return Err("EVE Mate tracks exactly three Potchven finance characters. Remove a character before adding another.".into());
+    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 4 {
+        return Err("EVE Mate supports up to four tracked finance and PI characters.".into());
     }
 
     let requested_scopes = [

@@ -154,6 +154,18 @@ pub struct TypeMetadata {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
+pub struct DailyNetWorthSnapshot {
+    pub date: String,
+    pub total_isk: i64,
+    pub character_assets_isk: i64,
+    pub character_wallets_isk: i64,
+    pub corporation_assets_isk: i64,
+    pub corporation_wallets_isk: i64,
+    pub recorded_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct WorkerState {
     pub worker_name: String,
     pub last_success_at: Option<DateTime<Utc>>,

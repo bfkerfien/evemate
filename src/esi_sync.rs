@@ -151,31 +151,34 @@ impl EsiSyncService {
             if let Some(tokens) = tokens {
                 match EsiClient::new(&tokens.access_token, &settings.esi_user_agent) {
                     Ok(mut esi) => {
-                        let last_id = newest_source_id(
-                            &wallet_entries, corporation.corporation_id, "corporation", "journal_division_1",
-                        );
-                        let journal_result = match esi.corporation_wallet_journal_since(corporation.corporation_id, 1, last_id).await {
-                            Err(error) if is_unauthorized(&error) => {
-                                match self.refresh_owner_client("corporation", corporation.corporation_id, client_id, &settings.esi_user_agent).await {
-                                    Ok(refreshed) => {
-                                        esi = refreshed;
-                                        esi.corporation_wallet_journal_since(corporation.corporation_id, 1, last_id).await
+                        for division in 1_u8..=7 {
+                            let source_type = format!("journal_division_{division}");
+                            let last_id = newest_source_id(
+                                &wallet_entries, corporation.corporation_id, "corporation", &source_type,
+                            );
+                            let journal_result = match esi.corporation_wallet_journal_since(corporation.corporation_id, division, last_id).await {
+                                Err(error) if is_unauthorized(&error) => {
+                                    match self.refresh_owner_client("corporation", corporation.corporation_id, client_id, &settings.esi_user_agent).await {
+                                        Ok(refreshed) => {
+                                            esi = refreshed;
+                                            esi.corporation_wallet_journal_since(corporation.corporation_id, division, last_id).await
+                                        }
+                                        Err(refresh_error) => Err(EsiError::InvalidResponse(refresh_error.to_string())),
                                     }
-                                    Err(refresh_error) => Err(EsiError::InvalidResponse(refresh_error.to_string())),
                                 }
+                                result => result,
+                            };
+                            match journal_result {
+                                Ok(journal) => {
+                                    let mapped = EsiClient::map_wallet_journal(
+                                        &journal, corporation.corporation_id, "corporation",
+                                        &source_type, Some(division),
+                                    );
+                                    summary.corporation_wallet_entries += mapped.len();
+                                    merge_wallet_entries(&mut wallet_entries, mapped);
+                                }
+                                Err(error) => failures.push(format!("{} wallet division {division}: {error}", corporation.name)),
                             }
-                            result => result,
-                        };
-                        match journal_result {
-                            Ok(journal) => {
-                                let mapped = EsiClient::map_wallet_journal(
-                                    &journal, corporation.corporation_id, "corporation",
-                                    "journal_division_1", Some(1),
-                                );
-                                summary.corporation_wallet_entries += mapped.len();
-                                merge_wallet_entries(&mut wallet_entries, mapped);
-                            }
-                            Err(error) => failures.push(format!("{} wallet journal: {error}", corporation.name)),
                         }
 
                         let asset_result = match esi.corporation_assets(corporation.corporation_id).await {

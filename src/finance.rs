@@ -115,9 +115,12 @@ pub const CHARACTER_WALLET_RESERVE_ISK: i64 = 90_000_000;
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
 pub struct PortfolioTotals {
     pub corporation_hangar6_assets_isk: i64,
+    pub corporation_assets_isk: i64,
     pub character_assets_isk: i64,
     pub character_cash_isk: i64,
+    pub corporation_cash_isk: i64,
     pub character_net_worth_isk: i64,
+    pub grand_total_isk: i64,
 }
 
 pub fn calculate_portfolio_totals(
@@ -156,32 +159,38 @@ pub fn calculate_portfolio_totals(
             totals.character_assets_isk = totals.character_assets_isk.saturating_add(value);
         } else if asset.owner_kind == "corporation"
             && corporation_id == Some(asset.owner_id)
-            && asset_has_ancestor_flag(asset, "CorpSAG6", &by_owner_item)
         {
-            totals.corporation_hangar6_assets_isk =
-                totals.corporation_hangar6_assets_isk.saturating_add(value);
+            totals.corporation_assets_isk = totals.corporation_assets_isk.saturating_add(value);
+            if asset_has_ancestor_flag(asset, "CorpSAG6", &by_owner_item) {
+                totals.corporation_hangar6_assets_isk =
+                    totals.corporation_hangar6_assets_isk.saturating_add(value);
+            }
         }
     }
 
-    let mut latest_balances: HashMap<u64, (DateTime<Utc>, i64)> = HashMap::new();
+    // Keep the latest balance independently for each character and each corporation division.
+    let mut latest_balances: HashMap<(String, u64, u8), (DateTime<Utc>, i64)> = HashMap::new();
     for entry in wallet_entries.iter().filter(|entry| {
-        entry.owner_kind == "character" && tracked_character_ids.contains(&entry.owner_id)
+        (entry.owner_kind == "character" && tracked_character_ids.contains(&entry.owner_id))
+            || (entry.owner_kind == "corporation" && corporation_id == Some(entry.owner_id))
     }) {
         let Some(date) = entry.date else { continue };
-        let replace = latest_balances
-            .get(&entry.owner_id)
-            .is_none_or(|(latest_date, _)| date >= *latest_date);
-        if replace {
-            latest_balances.insert(entry.owner_id, (date, entry.balance_isk));
+        let division = entry.wallet_division.unwrap_or(0);
+        let key = (entry.owner_kind.clone(), entry.owner_id, division);
+        let replace = latest_balances.get(&key).is_none_or(|(latest_date, _)| date >= *latest_date);
+        if replace { latest_balances.insert(key, (date, entry.balance_isk)); }
+    }
+    for ((kind, _, _), (_, balance)) in latest_balances {
+        if kind == "character" {
+            totals.character_cash_isk = totals.character_cash_isk.saturating_add(balance);
+        } else {
+            totals.corporation_cash_isk = totals.corporation_cash_isk.saturating_add(balance);
         }
     }
-    totals.character_cash_isk = latest_balances
-        .values()
-        .fold(0_i64, |sum, (_, balance)| sum.saturating_add(*balance));
-    totals.character_net_worth_isk = totals
-        .character_assets_isk
-        .saturating_add(totals.character_cash_isk)
-        .saturating_sub(CHARACTER_WALLET_RESERVE_ISK);
+    totals.character_net_worth_isk = totals.character_assets_isk.saturating_add(totals.character_cash_isk);
+    totals.grand_total_isk = totals.character_net_worth_isk
+        .saturating_add(totals.corporation_assets_isk)
+        .saturating_add(totals.corporation_cash_isk);
     totals
 }
 
