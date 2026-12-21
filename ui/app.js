@@ -178,7 +178,7 @@ async function loadSettings(){
   $("corp-id").value=corporation?.corporation_id||"";
   $("corp-name").value=corporation?.name||"";
   $("corp-director-id").value=corporation?.director_character_id||"";
-  const names=["Ipowimo","Turaneau's Ghost","Miela Morgan"];
+  const names=["Ipowimo","Turaneau's Ghost","Miela Morgan","Character 4"];
   $("character-fields").innerHTML=names.map((name,i)=>{
     const c=characters[i]||{character_id:0,name,enabled:true};
     return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(c.name||name)}"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in finance tracking</label><button class="button secondary" data-connect-char="${i}">Connect EVE SSO</button></div>`;
@@ -191,7 +191,7 @@ async function saveSettings(){
   notice("Settings saved locally.");
 }
 async function saveCharacters(){
-  const list=[0,1,2].map(i=>({
+  const list=[0,1,2,3].map(i=>({
     character_id:Number(document.querySelector(`[data-char-id="${i}"]`).value||0),
     name:document.querySelector(`[data-char-name="${i}"]`).value.trim(),
     enabled:document.querySelector(`[data-char-enabled="${i}"]`).checked
