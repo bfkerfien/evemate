@@ -76,7 +76,14 @@ fn main() {
             commands::get_pi_sync_state,
             commands::get_pi_planner,
             commands::set_pi_option_selected,
-            commands::sync_pi_now
+            commands::sync_pi_now,
+            commands::get_exploration_systems,
+            commands::save_exploration_systems,
+            commands::toggle_exploration_system,
+            commands::get_exploration_signatures,
+            commands::save_exploration_signatures,
+            commands::get_exploration_cyno,
+            commands::save_exploration_cyno
         ])
         .run(tauri::generate_context!())
         .expect("error while running EVE Mate");
