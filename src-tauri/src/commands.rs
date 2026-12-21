@@ -1,4 +1,5 @@
-use chrono::Utc;\nuse evemate::{toggle_explored, ExplorationSignature, ExplorationSystem, CynoInfrastructure};
+use chrono::Utc;
+use evemate::{toggle_explored, ExplorationSignature, ExplorationSystem, CynoInfrastructure};
 use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
@@ -526,7 +527,10 @@ try {
         let log_path = log_dir.join("update.log");
         tokio::fs::write(
             &log_path,
-            format!("Update handoff prepared: {}\\nInstaller: {}\\nApp: {}\\n", stamp, installer_path.display(), app_path.display()),
+            format!("Update handoff prepared: {}\
+Installer: {}\
+App: {}\
+", stamp, installer_path.display(), app_path.display()),
         ).await.map_err(err)?;
 
         let powershell = std::env::var_os("SystemRoot")
