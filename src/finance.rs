@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(totals.character_assets_isk, 500);
         assert_eq!(totals.corporation_hangar6_assets_isk, 250);
         assert_eq!(totals.character_cash_isk, 100_000_000);
-        assert_eq!(totals.character_net_worth_isk, 10_000_500);
+        assert_eq!(totals.character_net_worth_isk, 100_000_500);
     }
 
     #[test]
