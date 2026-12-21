@@ -469,12 +469,12 @@ try {
 
     # Wait for Tauri to close before touching the installed executable.
     # The app requests a normal exit after this detached helper is launched.
-    $deadline = (Get-Date).AddSeconds(60)
+    $deadline = (Get-Date).AddSeconds(120)
     while ((Get-Process -Id $AppPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 250
     }
     if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {
-        "App did not exit within 60 seconds; stopping only original PID $AppPid." | Add-Content -LiteralPath $logPath -Encoding UTF8
+        "App did not exit within 120 seconds; stopping only original PID $AppPid." | Add-Content -LiteralPath $logPath -Encoding UTF8
         Stop-Process -Id $AppPid -Force -ErrorAction Stop
         Start-Sleep -Seconds 2
     }
