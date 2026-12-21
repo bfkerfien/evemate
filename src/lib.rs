@@ -1,4 +1,5 @@
-pub mod exploration;\npub mod esi;
+pub mod exploration;
+pub mod esi;
 pub mod esi_auth;
 pub mod esi_sync;
 pub mod finance;
@@ -7,7 +8,8 @@ pub mod models;
 pub mod pi;
 pub mod storage;
 
-pub use exploration::{toggle_explored, CynoInfrastructure, ExplorationSignature, ExplorationSystem, EXPLORATION_REGIONS};\npub use finance::*;
+pub use exploration::{toggle_explored, CynoInfrastructure, ExplorationSignature, ExplorationSystem, EXPLORATION_REGIONS};
+pub use finance::*;
 pub use esi::{EsiAsset, EsiCharacterInfo, EsiClient, EsiError, EsiMarketOrder, EsiStationInfo, EsiStructureInfo, EsiSystemInfo, EsiTypeInfo, EsiWalletJournalEntry, MarketQuote};
 pub use esi_auth::{EsiAuthError, EsiOAuthClient, EsiTokenIdentity, EsiTokenSet, EsiTokenVault, LocalOAuthCallbackListener};
 pub use esi_sync::{EsiSyncService, SyncError, SyncSummary};
