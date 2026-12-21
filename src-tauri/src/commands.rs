@@ -483,7 +483,12 @@ try {
     }
 
     "Launching silent NSIS installer..." | Add-Content -LiteralPath $logPath -Encoding UTF8
-    $installer = Start-Process -FilePath $InstallerPath -ArgumentList '/S' -Wait -PassThru
+    # Force NSIS to update the exact directory from which this copy is running.
+    # Without /D, NSIS can choose a different default directory and leave the old
+    # executable untouched (the updater then appears to have done nothing).
+    $installDir = Split-Path -Parent $AppPath
+    "Installing into existing directory: $installDir" | Add-Content -LiteralPath $logPath -Encoding UTF8
+    $installer = Start-Process -FilePath $InstallerPath -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
     "Installer exit code: $($installer.ExitCode)" | Add-Content -LiteralPath $logPath -Encoding UTF8
     if ($installer.ExitCode -ne 0) {
         throw "EVE Mate installer failed with exit code $($installer.ExitCode). Installer retained at $InstallerPath."
