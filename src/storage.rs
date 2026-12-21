@@ -61,7 +61,7 @@ impl AppStorage {
         store.initialize_file("pi_sde_schematics.json", &Vec::<serde_json::Value>::new())?;
         store.initialize_file("pi_sde_cache_updated.json", &Option::<chrono::DateTime<chrono::Utc>>::None)?;
         store.initialize_file("isk_hour_sessions.json", &Vec::<IskHourSession>::new())?;
-        store.initialize_file("worker_state.json", &Vec::<WorkerState>::new())?;
+        store.initialize_file("worker_state.json", &Vec::<WorkerState>::new())?;\n        store.initialize_file("exploration_systems.json", &Vec::<crate::exploration::ExplorationSystem>::new())?;\n        store.initialize_file("exploration_signatures.json", &Vec::<crate::exploration::ExplorationSignature>::new())?;\n        store.initialize_file("exploration_cyno.json", &Vec::<crate::exploration::CynoInfrastructure>::new())?;
 
         Ok(store)
     }

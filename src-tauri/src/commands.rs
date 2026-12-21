@@ -1,4 +1,4 @@
-use chrono::Utc;
+use chrono::Utc;\nuse evemate::{toggle_explored, ExplorationSignature, ExplorationSystem, CynoInfrastructure};
 use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
@@ -620,4 +620,44 @@ pub async fn sync_pi_now(
         Some(error) => Ok(format!("PI sync finished with issues. {count} planet(s) currently cached. {error}")),
         None => Ok(format!("PI sync completed successfully. {count} planet(s) found.")),
     }
+}
+
+#[tauri::command]
+pub fn get_exploration_systems(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<ExplorationSystem>, String> {
+    storage.read("exploration_systems.json").map_err(err)
+}
+
+#[tauri::command]
+pub fn save_exploration_systems(systems: Vec<ExplorationSystem>, storage: State<'_, Arc<AppStorage>>) -> Result<(), String> {
+    if systems.len() > 5000 { return Err("Too many exploration systems.".into()); }
+    storage.write("exploration_systems.json", &systems).map_err(err)
+}
+
+#[tauri::command]
+pub fn toggle_exploration_system(system_id: u32, storage: State<'_, Arc<AppStorage>>) -> Result<Vec<ExplorationSystem>, String> {
+    let mut systems: Vec<ExplorationSystem> = storage.read("exploration_systems.json").map_err(err)?;
+    if !toggle_explored(&mut systems, system_id) { return Err("System not found. Import regional system data first.".into()); }
+    storage.write("exploration_systems.json", &systems).map_err(err)?;
+    Ok(systems)
+}
+
+#[tauri::command]
+pub fn get_exploration_signatures(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<ExplorationSignature>, String> {
+    storage.read("exploration_signatures.json").map_err(err)
+}
+
+#[tauri::command]
+pub fn save_exploration_signatures(rows: Vec<ExplorationSignature>, storage: State<'_, Arc<AppStorage>>) -> Result<(), String> {
+    if rows.len() > 20000 { return Err("Too many signatures.".into()); }
+    storage.write("exploration_signatures.json", &rows).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_exploration_cyno(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<CynoInfrastructure>, String> {
+    storage.read("exploration_cyno.json").map_err(err)
+}
+
+#[tauri::command]
+pub fn save_exploration_cyno(rows: Vec<CynoInfrastructure>, storage: State<'_, Arc<AppStorage>>) -> Result<(), String> {
+    storage.write("exploration_cyno.json", &rows).map_err(err)
 }

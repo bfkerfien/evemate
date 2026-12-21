@@ -422,3 +422,25 @@ $("pi-options-table")?.addEventListener("change",async event=>{
     notice("ISK per Hour could not load: "+String(e),true);
   }
 })();
+
+let explorationSystems = [];
+let explorationSignatures = [];
+let explorationRegion = "Branch";
+let explorationSelectedSystem = null;
+async function loadExploration(){
+  try {
+    [explorationSystems, explorationSignatures] = await Promise.all([invoke("get_exploration_systems"),invoke("get_exploration_signatures")]);
+    renderExploration();
+  } catch(error) { notice("Exploration could not load: "+String(error),true); }
+}
+function renderExploration(){
+  const rows=explorationSystems.filter(s=>s.region===explorationRegion).sort((a,b)=>a.system_name.localeCompare(b.system_name));
+  $("exploration-systems-table").innerHTML=rows.length?rows.map(s=>'<tr><td>'+esc(s.system_name)+'</td><td><span class="pill">'+(s.permanently_excluded?'Excluded':s.explored?'Explored':'Unexplored')+'</span></td><td>'+esc(date(s.last_scanned_at))+'</td><td>'+esc(s.notes)+'</td><td><button class="text-button" data-explore-toggle="'+s.system_id+'">Toggle explored</button> <button class="text-button" data-explore-select="'+s.system_id+'">Signatures</button></td></tr>').join(""):'<tr><td colspan="5" class="muted">No '+esc(explorationRegion)+' system records have been imported yet.</td></tr>';
+  const selected=explorationSystems.find(s=>s.system_id===explorationSelectedSystem);
+  $("exploration-selected-title").textContent=selected?selected.system_name:"Select a system";
+  const signatures=explorationSignatures.filter(s=>s.system_id===explorationSelectedSystem);
+  $("exploration-signatures-table").innerHTML=signatures.length?signatures.map(s=>'<tr><td>'+esc(s.signature_id)+'</td><td>'+esc(s.group_name)+'</td><td>'+esc(s.signature_type)+'</td><td>'+esc(s.name)+'</td><td>'+esc(s.wormhole_type)+'</td><td>'+esc(s.connection_system)+'</td><td>'+esc(date(s.last_scanned_at))+'</td></tr>').join(""):'<tr><td colspan="7" class="muted">No signatures saved for this system.</td></tr>';
+}
+$("exploration-region-tabs")?.addEventListener("click",event=>{const b=event.target.closest("[data-region]");if(!b)return;explorationRegion=b.dataset.region;$("exploration-region-tabs").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));renderExploration();});
+$("exploration-systems-table")?.addEventListener("click",async event=>{const toggle=event.target.closest("[data-explore-toggle]");const select=event.target.closest("[data-explore-select]");if(select){explorationSelectedSystem=Number(select.dataset.exploreSelect);renderExploration();return;}if(toggle){try{explorationSystems=await invoke("toggle_exploration_system",{systemId:Number(toggle.dataset.exploreToggle)});renderExploration();}catch(error){notice(String(error),true);}}});
+$("exploration-refresh")?.addEventListener("click",loadExploration);
