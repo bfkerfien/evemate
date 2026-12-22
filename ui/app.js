@@ -347,6 +347,12 @@ function renderPiPlanner(planner){
   const characters=trackedPiCharacters;
   if(!characters.some(c=>String(c.id)===String(currentPiCharacterId)))currentPiCharacterId=characters[0].id;
   $("pi-character-tabs").innerHTML=characters.map(c=>'<button type="button" class="finance-tab pi-character-tab '+(String(c.id)===String(currentPiCharacterId)?"active":"")+'" data-character-id="'+esc(c.id)+'">'+esc(c.name)+'</button>').join("");
+  $("pi-character-tabs").querySelectorAll(".pi-character-tab").forEach(tab=>{
+    tab.addEventListener("click",()=>{
+      currentPiCharacterId=String(tab.dataset.characterId);
+      renderPiPlanner(planner);
+    });
+  });
   const characterPlanets=currentPiPlanets.filter(p=>String(p.character_id)===String(currentPiCharacterId)).slice().sort((a,b)=>String(a.solar_system_name||"").localeCompare(String(b.solar_system_name||""))||String(a.planet_name||"").localeCompare(String(b.planet_name||""))||Number(a.planet_id)-Number(b.planet_id));
   const characterOptions=options.filter(o=>String(o.character_id)===String(currentPiCharacterId));
   const rows=[];
@@ -395,7 +401,6 @@ async function loadPi(){
   try { const planner=await invoke("get_pi_planner"); renderPiPlanner(planner); }
   catch(error){$("pi-options-table").innerHTML='<tr><td colspan="9" class="muted">Planner data unavailable: '+esc(error)+'</td></tr>';notice("PI planner error: "+String(error),true);}
 }
-$("pi-character-tabs")?.addEventListener("click",event=>{const tab=event.target.closest(".pi-character-tab");if(!tab)return;currentPiCharacterId=tab.dataset.characterId;renderPiPlanner(currentPiPlanner);});
 $("pi-options-table")?.addEventListener("change",async event=>{
   const checkbox=event.target.closest(".pi-option-check");
   if(!checkbox)return;
