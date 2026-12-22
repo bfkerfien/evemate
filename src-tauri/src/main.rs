@@ -77,6 +77,7 @@ fn main() {
             commands::get_pi_planner,
             commands::set_pi_option_selected,
             commands::sync_pi_now,
+            commands::get_exploration_layout,
             commands::get_exploration_systems,
             commands::save_exploration_systems,
             commands::toggle_exploration_system,

@@ -627,6 +627,19 @@ pub async fn sync_pi_now(
 }
 
 #[tauri::command]
+pub fn get_exploration_layout(region: String) -> Result<serde_json::Value, String> {
+    const COMPRESSED_LAYOUTS: &[u8] = include_bytes!("../resources/exploration-layouts.json.gz");
+    if !["Branch", "Tenal", "Venal"].contains(&region.as_str()) {
+        return Err("No authored regional layout exists for this region.".into());
+    }
+    let mut decoder = flate2::read::GzDecoder::new(COMPRESSED_LAYOUTS);
+    let mut json = String::new();
+    std::io::Read::read_to_string(&mut decoder, &mut json).map_err(err)?;
+    let layouts: serde_json::Value = serde_json::from_str(&json).map_err(err)?;
+    layouts.get(&region).cloned().ok_or_else(|| format!("Regional geometry for {region} is missing."))
+}
+
+#[tauri::command]
 pub fn get_exploration_systems(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<ExplorationSystem>, String> {
     storage.read("exploration_systems.json").map_err(err)
 }

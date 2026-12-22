@@ -86,4 +86,4 @@ button,input{font:inherit}.app-shell{display:flex;min-height:100vh}.sidebar{widt
 
 .pi-character-tabs{margin-top:8px}.pi-character-tab{min-height:42px;padding:9px 16px}.pi-planet-heading td{background:#1a2635;color:#f0c27b;font-weight:700;border-top:1px solid #42536a}
 
-.exploration-map{min-height:120px;border:1px solid #2c4056;border-radius:10px;background:#0d1724;padding:22px;margin:14px 0;display:grid;place-items:center}
+.exploration-map{min-height:220px;border:1px solid #2c4056;border-radius:10px;background:#0d1724;padding:8px;margin:14px 0;overflow:auto}.exploration-map-svg{display:block;width:100%;min-width:760px;height:auto;max-height:760px;background:#101720}.exploration-map-node{cursor:pointer}.exploration-map-node text{font:9px Arial,sans-serif;fill:#f1f4f7;pointer-events:none}.exploration-map-extra{font:7px Arial,sans-serif!important;fill:#d4dce5!important}.exploration-map-node.external{cursor:default;opacity:.72}.exploration-map-node:hover rect{stroke:#f0c77e;stroke-width:2}.exploration-gate{fill:none;opacity:.86}

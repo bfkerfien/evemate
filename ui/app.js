@@ -425,15 +425,50 @@ $("pi-options-table")?.addEventListener("change",async event=>{
 
 let explorationSystems = [];
 let explorationSignatures = [];
+let explorationLayout = null;
 let explorationRegion = "Branch";
 let explorationSelectedSystem = null;
 async function loadExploration(){
   try {
-    [explorationSystems, explorationSignatures] = await Promise.all([invoke("get_exploration_systems"),invoke("get_exploration_signatures")]);
+    [explorationSystems, explorationSignatures, explorationLayout] = await Promise.all([invoke("get_exploration_systems"),invoke("get_exploration_signatures"),invoke("get_exploration_layout",{region:explorationRegion}).catch(()=>null)]);
     renderExploration();
   } catch(error) { notice("Exploration could not load: "+String(error),true); }
 }
+function renderExplorationMap(){
+  const host=$("exploration-map");
+  const layout=explorationLayout;
+  if(!layout||!Array.isArray(layout.nodes)||!layout.nodes.length){
+    host.innerHTML='<div class="muted">Regional geometry is unavailable for '+esc(explorationRegion)+'.</div>';
+    return;
+  }
+  const live=new Map(explorationSystems.filter(s=>s.region===explorationRegion).map(s=>[Number(s.system_id),s]));
+  const edges=(layout.edges||[]).map(e=>{
+    const [from,to,x1,y1,x2,y2,kind]=e;
+    const cls=["j","jc","jr","jx","jxc","jxr","jb"].includes(kind)?kind:"j";
+    const stroke=cls==="jc"||cls==="jxc"?"#dd0000":cls==="jr"||cls==="jxr"?"#800080":"#8b98a8";
+    const width=["jx","jxc","jxr","jb"].includes(cls)?2.5:1;
+    return '<line class="exploration-gate '+cls+'" x1="'+Number(x1)+'" y1="'+Number(y1)+'" x2="'+Number(x2)+'" y2="'+Number(y2)+'" stroke="'+stroke+'" stroke-width="'+width+'"/>';
+  }).join("");
+  const nodes=layout.nodes.map(n=>{
+    const [id,name,x,y,fill,rect,extra]=n;
+    const [rx,ry,rw,rh]=rect;
+    const system=live.get(Number(id));
+    const status=!system?"external":system.permanently_excluded?"excluded":system.explored?"explored":"unexplored";
+    const color=status==="explored"?"#536a55":status==="excluded"?"#7e3036":status==="external"?"#292f39":String(fill||"#303b48");
+    const safe=esc(name);
+    const label=extra?'<text class="exploration-map-extra" x="'+(rx+rw/2)+'" y="'+(ry+18.5)+'" text-anchor="middle">'+esc(extra)+'</text>':"";
+    return '<g class="exploration-map-node '+status+'" data-system-id="'+(system?Number(id):"")+'" transform="translate('+Number(x)+' '+Number(y)+')"><rect x="'+rx+'" y="'+ry+'" width="'+rw+'" height="'+rh+'" rx="8" fill="'+color+'" stroke="'+(status==="explored"?"#8ba58c":status==="excluded"?"#c45c62":"#8793a1")+'"/><text x="'+(rx+rw/2)+'" y="'+(ry+10.5)+'" text-anchor="middle">'+safe+'</text>'+label+'</g>';
+  }).join("");
+  host.innerHTML='<svg class="exploration-map-svg" viewBox="0 0 1024 768" role="img" aria-label="'+esc(explorationRegion)+' regional system map"><rect width="1024" height="768" fill="#101720"/><g>'+edges+'</g><g>'+nodes+'</g></svg>';
+}
+$("exploration-map")?.addEventListener("click",event=>{
+  const node=event.target.closest("[data-system-id]");
+  if(!node?.dataset.systemId)return;
+  explorationSelectedSystem=Number(node.dataset.systemId);
+  renderExploration();
+});
 function renderExploration(){
+  renderExplorationMap();
   const rows=explorationSystems.filter(s=>s.region===explorationRegion).sort((a,b)=>a.system_name.localeCompare(b.system_name));
   $("exploration-systems-table").innerHTML=rows.length?rows.map(s=>'<tr><td>'+esc(s.system_name)+'</td><td><span class="pill">'+(s.permanently_excluded?'Excluded':s.explored?'Explored':'Unexplored')+'</span></td><td>'+esc(date(s.last_scanned_at))+'</td><td>'+esc(s.notes)+'</td><td><button class="text-button" data-explore-toggle="'+s.system_id+'">Toggle explored</button> <button class="text-button" data-explore-select="'+s.system_id+'">Signatures</button></td></tr>').join(""):'<tr><td colspan="5" class="muted">No '+esc(explorationRegion)+' system records have been imported yet.</td></tr>';
   const selected=explorationSystems.find(s=>s.system_id===explorationSelectedSystem);
@@ -441,6 +476,6 @@ function renderExploration(){
   const signatures=explorationSignatures.filter(s=>s.system_id===explorationSelectedSystem);
   $("exploration-signatures-table").innerHTML=signatures.length?signatures.map(s=>'<tr><td>'+esc(s.signature_id)+'</td><td>'+esc(s.group_name)+'</td><td>'+esc(s.signature_type)+'</td><td>'+esc(s.name)+'</td><td>'+esc(s.wormhole_type)+'</td><td>'+esc(s.connection_system)+'</td><td>'+esc(date(s.last_scanned_at))+'</td></tr>').join(""):'<tr><td colspan="7" class="muted">No signatures saved for this system.</td></tr>';
 }
-$("exploration-region-tabs")?.addEventListener("click",event=>{const b=event.target.closest("[data-region]");if(!b)return;explorationRegion=b.dataset.region;$("exploration-region-tabs").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));renderExploration();});
+$("exploration-region-tabs")?.addEventListener("click",event=>{const b=event.target.closest("[data-region]");if(!b)return;explorationRegion=b.dataset.region;invoke("get_exploration_layout",{region:explorationRegion}).then(layout=>{explorationLayout=layout;renderExploration();}).catch(error=>notice("Regional map could not load: "+String(error),true));$("exploration-region-tabs").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));renderExploration();});
 $("exploration-systems-table")?.addEventListener("click",async event=>{const toggle=event.target.closest("[data-explore-toggle]");const select=event.target.closest("[data-explore-select]");if(select){explorationSelectedSystem=Number(select.dataset.exploreSelect);renderExploration();return;}if(toggle){try{explorationSystems=await invoke("toggle_exploration_system",{systemId:Number(toggle.dataset.exploreToggle)});renderExploration();}catch(error){notice(String(error),true);}}});
 $("exploration-refresh")?.addEventListener("click",loadExploration);
