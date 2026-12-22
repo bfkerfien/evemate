@@ -333,8 +333,19 @@ function renderPiPlanner(planner){
     const extractedText=extracted.length?extracted.map(row=>esc(row.type_name)+" ("+Number(row.quantity_per_hour||0).toLocaleString()+"/hr)").join("<br>"):"No active extractor";
     return '<tr><td>'+esc(p.character_name)+'</td><td>'+esc(piPlanetLabel(p))+'</td><td>'+extractedText+'</td><td>'+esc(piCountdown(expiry))+'</td><td><span class="pill">'+status+'</span></td></tr>';
   }).join(""):'<tr><td colspan="5" class="muted">No extractors require attention within the next 9 hours.</td></tr>';
-  const characters=[...new Map(currentPiPlanets.map(p=>[String(p.character_id),{id:p.character_id,name:p.character_name}])).values()];
-  if(!characters.some(c=>String(c.id)===String(currentPiCharacterId)))currentPiCharacterId=characters.length?characters[0].id:null;
+  // Keep all three configured PI characters visible even when one currently
+  // has zero synchronized colonies. Building tabs from planet snapshots hid
+  // Miela's tab whenever her ESI sync returned no planet rows.
+  const trackedPiCharacters=[
+    {id:1193179227,name:"Ipowimo"},
+    {id:2113434059,name:"Turaneau's Ghost"},
+    {id:95319780,name:"Miela Morgan"}
+  ].map(character=>{
+    const snapshot=currentPiPlanets.find(p=>String(p.character_id)===String(character.id));
+    return {...character,name:snapshot?.character_name||character.name};
+  });
+  const characters=trackedPiCharacters;
+  if(!characters.some(c=>String(c.id)===String(currentPiCharacterId)))currentPiCharacterId=characters[0].id;
   $("pi-character-tabs").innerHTML=characters.map(c=>'<button type="button" class="finance-tab pi-character-tab '+(String(c.id)===String(currentPiCharacterId)?"active":"")+'" data-character-id="'+esc(c.id)+'">'+esc(c.name)+'</button>').join("");
   const characterPlanets=currentPiPlanets.filter(p=>String(p.character_id)===String(currentPiCharacterId)).slice().sort((a,b)=>String(a.solar_system_name||"").localeCompare(String(b.solar_system_name||""))||String(a.planet_name||"").localeCompare(String(b.planet_name||""))||Number(a.planet_id)-Number(b.planet_id));
   const characterOptions=options.filter(o=>String(o.character_id)===String(currentPiCharacterId));
