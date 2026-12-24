@@ -372,9 +372,13 @@ function renderPiPlanner(planner){
   const selectedCharacterOptions=characterOptions.filter(option=>option.selected);
   const missingProfitQuote=selectedCharacterOptions.some(option=>option.estimated_profit_per_hour_isk==null);
   const monthlyProfit=selectedCharacterOptions.reduce((sum,option)=>sum+Number(option.estimated_profit_per_hour_isk||0),0)*24*30;
+  // Value each selected extracted P1 at its Jita buy price, using the requested
+  // 40 units/hour for 24 hours/day across a 30-day month.
+  const missingExtractedQuote=selectedCharacterOptions.some(option=>option.jita_extracted_input_buy_price==null);
+  const monthlyExtractedValue=selectedCharacterOptions.reduce((sum,option)=>sum+Number(option.jita_extracted_input_buy_price||0)*40*24*30,0);
   const monthlyProfitNode=$("pi-character-monthly-profit");
   if(monthlyProfitNode){
-    monthlyProfitNode.innerHTML='<span class="muted">Selected production · projected 30-day profit</span> <strong class="'+(missingProfitQuote?'muted':monthlyProfit>=0?'positive':'negative')+'">'+(missingProfitQuote?'Incomplete — missing Jita quote':esc(isk(monthlyProfit)))+'</strong>';
+    monthlyProfitNode.innerHTML='<span class="muted">Selected production · projected 30-day profit</span> <strong class="'+(missingProfitQuote?'muted':monthlyProfit>=0?'positive':'negative')+'">'+(missingProfitQuote?'Incomplete — missing Jita quote':esc(isk(monthlyProfit)))+'</strong><br><span class="muted">Extracted P1 value · projected 30-day value</span> <strong class="'+(missingExtractedQuote?'muted':'positive')+'">'+(missingExtractedQuote?'Incomplete — missing Jita buy quote':esc(isk(monthlyExtractedValue)))+'</strong>';
   }
   const rows=[];
   for(const planet of characterPlanets){
