@@ -383,9 +383,10 @@ function renderPiPlanner(planner){
     const contents=(planet.launchpad_inventory||[]).filter(item=>piCommodityIds.has(Number(item.type_id)));
     const total=contents.length?contents.map(item=>'<div>'+esc(item.type_name)+' <strong class="number">'+Number(item.quantity||0).toLocaleString()+'</strong></div>').join(""):'<span class="muted">No P1/P2 stock reported</span>';
     const p2Hours=options.filter(option=>Number(option.planet_id)===Number(planet.planet_id)).map(option=>{
-      const required=Number(option.purchased_input_per_hour||0)+Number(option.facilities_assigned||0)*40;
-      const available=(planet.launchpad_inventory||[]).find(item=>Number(item.type_id)===Number(option.purchased_p1_type_id))?.quantity||0;
-      return required>0?{name:option.output_name,hours:Math.floor(Number(available)/required)}:null;
+      const extracted=(planet.launchpad_inventory||[]).find(item=>Number(item.type_id)===Number(option.extracted_p1_type_id))?.quantity||0;
+      const purchased=(planet.launchpad_inventory||[]).find(item=>Number(item.type_id)===Number(option.purchased_p1_type_id))?.quantity||0;
+      const hourly=Number(option.facilities_assigned||0)*40;
+      return hourly>0?{name:option.output_name,hours:Math.floor(Math.min(Number(extracted),Number(purchased))/hourly)}:null;
     }).filter(Boolean);
     const hoursText=p2Hours.length?p2Hours.map(row=>esc(row.name)+': <strong>'+row.hours.toLocaleString()+'h</strong>').join("<br>"):'<span class="muted">No P2 recipe options</span>';
     inventoryRows.push('<tr><td>'+esc(piPlanetLabel(planet))+'</td><td>'+total+'</td><td>'+hoursText+'</td></tr>');

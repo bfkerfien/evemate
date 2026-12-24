@@ -162,8 +162,8 @@ impl PiService {
                                 let Some(type_id) = content.get("type_id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
                                 let quantity = content.get("amount").and_then(Value::as_u64).unwrap_or_default();
                                 if quantity == 0 { continue; }
-                                *launchpad_inventory.entry(type_id).or_insert(0) =
-                                    launchpad_inventory.get(&type_id).copied().unwrap_or_default().saturating_add(quantity);
+                                let stored = launchpad_inventory.entry(type_id).or_insert(0);
+                                *stored = stored.saturating_add(quantity);
                                 if !item_names.contains_key(&type_id) {
                                     if let Ok(info) = esi.universe_type_info(type_id).await {
                                         item_names.insert(type_id, info.name);
@@ -215,7 +215,7 @@ impl PiService {
         }
 
         if tracked_characters.is_empty() {
-            errors.push("No enabled tracked PI characters are connected. Enable Ipowimo, Turaneau's Ghost, and Miela Morgan in Settings.".into());
+            errors.push("No enabled tracked PI characters are connected. Enable all four tracked PI characters in Settings.".into());
         }
 
         let count = snapshots.len();
