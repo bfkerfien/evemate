@@ -223,7 +223,7 @@ document.querySelectorAll(".nav-group-toggle").forEach(toggle=>toggle.addEventLi
   const open=group.classList.toggle("open");
   event.currentTarget.setAttribute("aria-expanded",String(open));
 }));
-$("check-updates-button")?.addEventListener("click",()=>checkForUpdates(true));
+$("check-updates-button")?.addEventListener("click",checkForUpdates);
 $("refresh-button").addEventListener("click",refreshAll);
 $("sync-button").addEventListener("click",syncNow);
 $("market-refresh-button").addEventListener("click",async()=>{
@@ -284,34 +284,33 @@ $("reset-timer").addEventListener("click",async()=>{
   try{await invoke("reset_180_day_timer");notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}
 });
 $("reset-timer-settings")?.addEventListener("click",async()=>{try{await invoke("reset_180_day_timer");await loadDashboard();notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}});
-async function checkForUpdates(manual = false){
+async function checkForUpdates(){
   const button = $("check-updates-button");
   if (button) button.disabled = true;
   try {
     const update = await invoke("check_for_app_update");
     if (!update.available) {
-      if (manual) notice(`EVE Mate is up to date (v${update.current_version}).`);
+      notice(`EVE Mate is current. Running v${update.current_version}; published v${update.latest_version}.`);
       return;
     }
     if (!update.installer_url) {
-      notice(`EVE Mate ${update.latest_version} is available, but its Windows installer has not been published yet.`, true);
+      notice(`Published EVE Mate v${update.latest_version} differs from running v${update.current_version}, but the Windows installer is not attached to the release.`, true);
       return;
     }
-    notice(`EVE Mate ${update.latest_version} is available. Downloading and installing now...`);
-    await invoke("install_app_update", { installerUrl: update.installer_url });
+    notice(`Published v${update.latest_version} differs from running v${update.current_version}. Downloading and opening the installer...`);
+    const result = await invoke("download_and_start_app_update", {
+      installerUrl: update.installer_url,
+      version: update.latest_version
+    });
+    notice(result);
   } catch (error) {
     const message = String(error && error.message ? error.message : error);
-    console.error("EVE Mate update check failed:", error);
-    notice("Update check/install failed: " + message + ". See %LOCALAPPDATA%\\\\EVE Mate\\\\update.log if installation started.", true);
+    console.error("Published version check failed:", error);
+    notice("Version check or installer launch failed: " + message, true);
   } finally {
     if (button) button.disabled = false;
   }
 }
-async function checkForUpdatesOnLaunch(){
-  await checkForUpdates(false);
-}
-
-
 
 function piExpiry(detail){
   const pins=Array.isArray(detail&&detail.pins)?detail.pins:[];
@@ -468,9 +467,6 @@ $("pi-options-table")?.addEventListener("change",async event=>{
 });
 
 (async()=>{
-  // Check GitHub before any dashboard, finance, or ESI-dependent startup work.
-  await checkForUpdatesOnLaunch();
-
   // A local data/finance error must not prevent the other startup view from loading.
   try {
     await loadDashboard();
