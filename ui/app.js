@@ -216,6 +216,16 @@ document.querySelectorAll(".finance-tab").forEach(b=>b.addEventListener("click",
   navigate(b.dataset.financePage);
 }));
 $("site-rules-open")?.addEventListener("click",()=>$("site-rules-modal").classList.remove("hidden"));
+// Open external EVE reference sites through Tauri's native opener plugin.
+// WebView target="_blank" links are not reliably surfaced as desktop popups.
+document.querySelectorAll("[data-external-url]").forEach(button=>button.addEventListener("click",async()=>{
+  const url=button.dataset.externalUrl;
+  try {
+    await window.__TAURI__.opener.openUrl(url);
+  } catch(error) {
+    notice(`Could not open external site: ${String(error)}`,true);
+  }
+}));
 $("site-rules-close")?.addEventListener("click",()=>$("site-rules-modal").classList.add("hidden"));
 $("site-rules-modal")?.addEventListener("click",e=>{if(e.target===$("site-rules-modal"))$("site-rules-modal").classList.add("hidden");});
 document.querySelectorAll(".nav-group-toggle").forEach(toggle=>toggle.addEventListener("click",event=>{
