@@ -284,31 +284,84 @@ $("reset-timer").addEventListener("click",async()=>{
   try{await invoke("reset_180_day_timer");notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}
 });
 $("reset-timer-settings")?.addEventListener("click",async()=>{try{await invoke("reset_180_day_timer");await loadDashboard();notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}});
-async function checkForUpdates(){
-  const button = $("check-updates-button");
-  if (button) button.disabled = true;
+function setUpdateStatus(message, isError=false){
+  const status=$("update-status");
+  if(!status)return;
+  status.textContent=message;
+  status.classList.toggle("error",isError);
+}
+async function launchPublishedUpdate(update){
+  if(!update.installer_url){
+    setUpdateStatus("Newer version found, but its installer is not published.",true);
+    notice(`Published EVE Mate v${update.latest_version} differs from running v${update.current_version}, but the Windows installer is not attached to the release.`,true);
+    return;
+  }
+  setUpdateStatus(`Updating to v${update.latest_version}…`);
+  notice(`Published v${update.latest_version} differs from running v${update.current_version}. Downloading and opening the installer...`);
   try {
-    const update = await invoke("check_for_app_update");
-    if (!update.available) {
-      notice(`EVE Mate is current. Running v${update.current_version}; published v${update.latest_version}.`);
-      return;
-    }
-    if (!update.installer_url) {
-      notice(`Published EVE Mate v${update.latest_version} differs from running v${update.current_version}, but the Windows installer is not attached to the release.`, true);
-      return;
-    }
-    notice(`Published v${update.latest_version} differs from running v${update.current_version}. Downloading and opening the installer...`);
-    const result = await invoke("download_and_start_app_update", {
-      installerUrl: update.installer_url,
-      version: update.latest_version
+    const result=await invoke("download_and_start_app_update",{
+      installerUrl:update.installer_url,
+      version:update.latest_version
     });
+    setUpdateStatus(`Updating to v${update.latest_version}…`);
     notice(result);
-  } catch (error) {
-    const message = String(error && error.message ? error.message : error);
-    console.error("Published version check failed:", error);
-    notice("Version check or installer launch failed: " + message, true);
-  } finally {
-    if (button) button.disabled = false;
+  } catch(error) {
+    const message=String(error&&error.message?error.message:error);
+    setUpdateStatus("Update could not be started.",true);
+    notice("Update download/launch failed: "+message,true);
+  }
+}
+function showUpdatePrompt(update){
+  $("update-prompt-version").textContent=`Running v${update.current_version} · Published v${update.latest_version}`;
+  $("update-prompt-modal").classList.remove("hidden");
+  $("update-prompt-yes").onclick=async()=>{
+    $("update-prompt-modal").classList.add("hidden");
+    await launchPublishedUpdate(update);
+  };
+  $("update-prompt-no").onclick=()=>{
+    $("update-prompt-modal").classList.add("hidden");
+    setUpdateStatus(`Update available: v${update.latest_version}`);
+  };
+}
+async function checkForUpdates(){
+  const button=$("check-updates-button");
+  if(button)button.disabled=true;
+  setUpdateStatus("Checking published version…");
+  try{
+    const update=await invoke("check_for_app_update");
+    if(!update.available){
+      setUpdateStatus(update.current_version===update.latest_version
+        ?`Current and up to date · v${update.current_version}`
+        :`Running v${update.current_version}; latest published v${update.latest_version} (no newer release)`);
+      notice(update.current_version===update.latest_version
+        ?`EVE Mate is current and up to date (v${update.current_version}).`
+        :`Running v${update.current_version}; latest published version is v${update.latest_version}. No newer release is available.`);
+      return;
+    }
+    await launchPublishedUpdate(update);
+  }catch(error){
+    const message=String(error&&error.message?error.message:error);
+    setUpdateStatus("Version check failed.",true);
+    notice("Published version check failed: "+message,true);
+  }finally{
+    if(button)button.disabled=false;
+  }
+}
+async function checkForUpdatesAtStartup(){
+  setUpdateStatus("Checking published version…");
+  try{
+    const update=await invoke("check_for_app_update");
+    if(update.available){
+      setUpdateStatus(`Update available: v${update.latest_version}`);
+      showUpdatePrompt(update);
+    }else{
+      setUpdateStatus(update.current_version===update.latest_version
+        ?`Current and up to date · v${update.current_version}`
+        :`Running v${update.current_version}; latest published v${update.latest_version}`);
+    }
+  }catch(error){
+    setUpdateStatus("Version check unavailable.",true);
+    console.error("Startup published-version check failed:",error);
   }
 }
 
@@ -478,6 +531,7 @@ $("pi-options-table")?.addEventListener("change",async event=>{
   } catch(e) {
     notice("ISK per Hour could not load: "+String(e),true);
   }
+  await checkForUpdatesAtStartup();
 })();
 
 let explorationSystems = [];
