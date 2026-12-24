@@ -37,7 +37,7 @@
     <main class="main">
       <header class="topbar">
         <div><p class="eyebrow">EVE ONLINE COMPANION</p><h1 id="page-title">Overview</h1></div>
-        <div class="top-actions"><button class="button secondary" id="check-updates-button">Check published version</button><button class="button secondary" id="refresh-button">Refresh</button><button class="button secondary" id="market-refresh-button">Refresh Jita prices</button><button class="button primary" id="sync-button">Sync ESI</button></div>
+        <div class="top-actions"><div class="update-control"><button class="button secondary" id="check-updates-button">Check published version</button><small id="update-status" class="update-status">Checking published version…</small></div><button class="button secondary" id="refresh-button">Refresh</button><button class="button secondary" id="market-refresh-button">Refresh Jita prices</button><button class="button primary" id="sync-button">Sync ESI</button></div>
       </header>
       <div id="notice" class="notice hidden"></div>
       <section id="page-dashboard" class="page active">
@@ -82,6 +82,16 @@
           </section>
         </div>
       </section>
+        <div class="finance-modal-backdrop hidden" id="update-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="update-prompt-title">
+          <section class="finance-modal"><header><h2 id="update-prompt-title">EVE MATE UPDATE AVAILABLE</h2></header>
+            <div class="finance-modal-body">
+              <p>A newer published version of EVE Mate is available.</p>
+              <p id="update-prompt-version"></p>
+              <p>Would you like to download and start the installer now?</p>
+              <div class="update-prompt-actions"><button type="button" class="button primary" id="update-prompt-yes">Yes, update</button><button type="button" class="button secondary" id="update-prompt-no">Not now</button></div>
+            </div>
+          </section>
+        </div>
       <section id="page-finances" class="page">
         <article class="panel"><details class="finance-collapse"><summary class="panel-heading"><div><p class="eyebrow">WALLET JOURNAL</p><h2>Recent entries</h2></div><span class="muted">Show / hide transactions</span></summary><div class="table-wrap"><table><thead><tr><th>Date</th><th>Owner</th><th>Reference</th><th>Description</th><th class="number">Amount</th></tr></thead><tbody id="wallet-table"></tbody></table></div></details></article>
         <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SITE ACTIVITY</p><h2>Recent site events</h2></div></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Sites</th><th>Telemetry units</th><th class="number">Revenue</th><th>Notes</th></tr></thead><tbody id="site-events-table"></tbody></table></div></article>
