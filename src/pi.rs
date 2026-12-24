@@ -164,10 +164,10 @@ impl PiService {
                                 if quantity == 0 { continue; }
                                 let stored = launchpad_inventory.entry(type_id).or_insert(0);
                                 *stored = stored.saturating_add(quantity);
-                                if !item_names.contains_key(&type_id) {
+                                if let std::collections::hash_map::Entry::Vacant(entry) = item_names.entry(type_id) {
                                     let name = esi.universe_type_info(type_id).await.ok().map(|info| info.name);
                                     if let Some(name) = name {
-                                        item_names.insert(type_id, name);
+                                        entry.insert(name);
                                     }
                                 }
                             }
