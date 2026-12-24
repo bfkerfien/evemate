@@ -71,7 +71,7 @@ fn main() {
             commands::connect_character,
             commands::connect_corporation,
             commands::check_for_app_update,
-            commands::install_app_update,
+            commands::download_and_start_app_update,
             commands::get_pi_planets,
             commands::get_pi_sync_state,
             commands::get_pi_planner,
