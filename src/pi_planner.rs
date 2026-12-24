@@ -39,7 +39,10 @@ pub struct PiPlannerOption {
     pub output_per_hour: u64,
     pub purchased_input_per_hour: u64,
     pub jita_output_buy_price: Option<f64>,
+    pub jita_output_split_price: Option<f64>,
+    pub jita_extracted_input_buy_price: Option<f64>,
     pub jita_input_sell_price: Option<f64>,
+    pub estimated_extracted_input_cost_per_hour_isk: Option<f64>,
     pub estimated_revenue_per_hour_isk: Option<f64>,
     pub estimated_input_cost_per_hour_isk: Option<f64>,
     pub estimated_profit_per_hour_isk: Option<f64>,
@@ -217,6 +220,7 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
                 let key = format!("{}:{}:{}:{}", planet.character_id, planet.planet_id, schematic.schematic_id, extracted_p1.type_id);
                 relevant_type_ids.insert(purchased_row.type_id);
                 relevant_type_ids.insert(output.type_id);
+                market_type_ids.insert(extracted_p1.type_id);
                 market_type_ids.insert(purchased_row.type_id);
                 market_type_ids.insert(output.type_id);
                 candidates.push(PiPlannerOption {
@@ -312,14 +316,27 @@ async fn build_inner(storage: &AppStorage) -> Result<PiPlannerResult, PlannerErr
             .cloned().unwrap_or_else(|| format!("Type {}", option.output_type_id));
         option.selected = selected.contains(&option.key);
 
-        let output_price = prices.iter().find(|price| price.type_id == option.output_type_id)
+        let output_quote = prices.iter().find(|price| price.type_id == option.output_type_id);
+        let extracted_input_price = prices.iter().find(|price| price.type_id == option.extracted_p1_type_id)
             .and_then(|price| price.buy_price_isk);
-        let input_price = prices.iter().find(|price| price.type_id == option.purchased_p1_type_id)
+        let purchased_input_price = prices.iter().find(|price| price.type_id == option.purchased_p1_type_id)
+            .and_then(|price| price.buy_price_isk);
+        let output_split_price = output_quote.and_then(|price| match (price.buy_price_isk, price.sell_price_isk) {
+            (Some(buy), Some(sell)) => Some((buy + sell) / 2.0),
+            _ => None,
+        });
+        option.jita_output_buy_price = output_quote.and_then(|price| price.buy_price_isk);
+        option.jita_output_split_price = output_split_price;
+        option.jita_extracted_input_buy_price = extracted_input_price;
+        option.jita_input_sell_price = prices.iter().find(|price| price.type_id == option.purchased_p1_type_id)
             .and_then(|price| price.sell_price_isk);
-        option.jita_output_buy_price = output_price;
-        option.jita_input_sell_price = input_price;
-        option.estimated_revenue_per_hour_isk = output_price.map(|price| price * option.output_per_hour as f64);
-        option.estimated_input_cost_per_hour_isk = input_price.map(|price| price * option.purchased_input_per_hour as f64);
+        option.estimated_revenue_per_hour_isk = output_split_price.map(|price| price * option.output_per_hour as f64);
+        option.estimated_extracted_input_cost_per_hour_isk = extracted_input_price.map(|price| price * (FACILITIES_PER_PLANET * P2_INPUT_PER_FACILITY_PER_HOUR) as f64);
+        let purchased_input_cost = purchased_input_price.map(|price| price * option.purchased_input_per_hour as f64);
+        option.estimated_input_cost_per_hour_isk = match (option.estimated_extracted_input_cost_per_hour_isk, purchased_input_cost) {
+            (Some(extracted), Some(purchased)) => Some(extracted + purchased),
+            _ => None,
+        };
         option.estimated_profit_per_hour_isk = match (option.estimated_revenue_per_hour_isk, option.estimated_input_cost_per_hour_isk) {
             (Some(revenue), Some(cost)) => Some(revenue - cost),
             _ => None,
