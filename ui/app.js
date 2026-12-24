@@ -223,6 +223,7 @@ document.querySelectorAll(".nav-group-toggle").forEach(toggle=>toggle.addEventLi
   const open=group.classList.toggle("open");
   event.currentTarget.setAttribute("aria-expanded",String(open));
 }));
+$("check-updates-button")?.addEventListener("click",()=>checkForUpdates(true));
 $("refresh-button").addEventListener("click",refreshAll);
 $("sync-button").addEventListener("click",syncNow);
 $("market-refresh-button").addEventListener("click",async()=>{
@@ -283,21 +284,31 @@ $("reset-timer").addEventListener("click",async()=>{
   try{await invoke("reset_180_day_timer");notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}
 });
 $("reset-timer-settings")?.addEventListener("click",async()=>{try{await invoke("reset_180_day_timer");await loadDashboard();notice("180-day timer reset. Finance period unchanged.");}catch(e){notice(String(e),true)}});
-async function checkForUpdatesOnLaunch(){
+async function checkForUpdates(manual = false){
+  const button = $("check-updates-button");
+  if (button) button.disabled = true;
   try {
     const update = await invoke("check_for_app_update");
-    if (!update.available) return;
-    if (!update.installer_url) {
-      notice(`EVE Mate ${update.latest_version} is available, but its Windows installer has not been published yet.`);
+    if (!update.available) {
+      if (manual) notice(`EVE Mate is up to date (v${update.current_version}).`);
       return;
     }
-    notice(`EVE Mate ${update.latest_version} is available. Downloading and installing automatically...`);
+    if (!update.installer_url) {
+      notice(`EVE Mate ${update.latest_version} is available, but its Windows installer has not been published yet.`, true);
+      return;
+    }
+    notice(`EVE Mate ${update.latest_version} is available. Downloading and installing now...`);
     await invoke("install_app_update", { installerUrl: update.installer_url });
   } catch (error) {
     const message = String(error && error.message ? error.message : error);
     console.error("EVE Mate update check failed:", error);
-    notice("Automatic update failed: " + message + ". You can download the latest installer from the EVE Mate GitHub Releases page.", true);
+    notice("Update check/install failed: " + message + ". See %LOCALAPPDATA%\\\\EVE Mate\\\\update.log if installation started.", true);
+  } finally {
+    if (button) button.disabled = false;
   }
+}
+async function checkForUpdatesOnLaunch(){
+  await checkForUpdates(false);
 }
 
 
