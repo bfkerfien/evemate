@@ -65,6 +65,9 @@ impl AppStorage {
         store.initialize_file("exploration_systems.json", &Vec::<crate::exploration::ExplorationSystem>::new())?;
         store.initialize_file("exploration_signatures.json", &Vec::<crate::exploration::ExplorationSignature>::new())?;
         store.initialize_file("exploration_cyno.json", &Vec::<crate::exploration::CynoInfrastructure>::new())?;
+        // Finance dashboard records a daily net-worth snapshot on first load.
+        // Initialize the flatfile here so existing installs do not fail with NotFound.
+        store.initialize_file("daily_net_worth.json", &Vec::<crate::DailyNetWorthSnapshot>::new())?;
 
         Ok(store)
     }
