@@ -19,7 +19,7 @@ piSyncButton?.addEventListener("click", async (event) => {
   const original = button.textContent;
   button.disabled = true;
   button.textContent = "↻ SYNCING PI…";
-  notice("PI sync started. Contacting EVE ESI for the three tracked characters…");
+  notice("PI sync started. Contacting EVE ESI for the four tracked characters…");
   try {
     // Flush any checkbox write before syncing, then snapshot the actual checked
     // controls. The planner response can lag the UI while a selection write is
