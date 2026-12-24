@@ -267,6 +267,7 @@ mod tests {
         let reloaded: AppSettings = store.read("settings.json").unwrap();
         assert_eq!(reloaded.market_refresh_seconds, 300);
         assert!(store.data_dir().join("wallet_entries.json").exists());
+        assert!(store.data_dir().join("daily_net_worth.json").exists());
     }
 
 
