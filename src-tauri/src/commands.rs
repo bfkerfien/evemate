@@ -373,20 +373,6 @@ struct GithubReleaseAsset {
     browser_download_url: String,
 }
 
-fn version_is_newer(latest: &str, current: &str) -> bool {
-    fn parts(value: &str) -> Vec<u64> {
-        value.trim_start_matches('v').split('.')
-            .map(|part| part.split('-').next().unwrap_or("0").parse::<u64>().unwrap_or(0))
-            .collect()
-    }
-    let mut left = parts(latest);
-    let mut right = parts(current);
-    let width = left.len().max(right.len());
-    left.resize(width, 0);
-    right.resize(width, 0);
-    left > right
-}
-
 #[tauri::command]
 pub async fn check_for_app_update() -> Result<AppUpdateInfo, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
@@ -401,7 +387,7 @@ pub async fn check_for_app_update() -> Result<AppUpdateInfo, String> {
         .error_for_status().map_err(err)?
         .json().await.map_err(err)?;
     let latest_version = release.tag_name.trim_start_matches('v').to_string();
-    let available = version_is_newer(&latest_version, &current_version);
+    let available = latest_version != current_version;
     let installer_url = if available {
         release.assets.iter()
             .find(|asset| asset.name.ends_with("_x64-setup.exe") && (asset.name.starts_with("EVE Mate_") || asset.name.starts_with("EVE.Mate_")))
