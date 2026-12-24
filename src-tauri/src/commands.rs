@@ -417,153 +417,48 @@ pub async fn check_for_app_update() -> Result<AppUpdateInfo, String> {
 }
 
 #[tauri::command]
-pub async fn install_app_update(app: AppHandle, installer_url: String) -> Result<(), String> {
-    if !installer_url.starts_with("https://github.com/") {
-        return Err("The update installer URL is not a trusted GitHub release URL.".into());
-    }
-    if !installer_url.contains("/bfkerfien/evemate/releases/download/") ||
+pub async fn download_and_start_app_update(
+    installer_url: String,
+    version: String,
+) -> Result<String, String> {
+    if !installer_url.starts_with("https://github.com/") ||
+        !installer_url.contains("/bfkerfien/evemate/releases/download/") ||
         !installer_url.ends_with("_x64-setup.exe") {
-        return Err("The update installer is not a recognized EVE Mate release package.".into());
+        return Err("The published installer URL is not a recognized EVE Mate GitHub release asset.".into());
+    }
+    if version.is_empty() || !version.chars().all(|ch| ch.is_ascii_digit() || ch == '.') {
+        return Err("The published version string is invalid.".into());
     }
 
     let client = reqwest::Client::builder()
-        .user_agent("EVE-Mate-Updater")
+        .user_agent("EVE-Mate-Version-Checker")
         .timeout(std::time::Duration::from_secs(300))
-        .build().map_err(err)?;
+        .build()
+        .map_err(err)?;
     let response = client.get(&installer_url).send().await.map_err(err)?
         .error_for_status().map_err(err)?;
     let bytes = response.bytes().await.map_err(err)?;
     if bytes.len() < 1_000_000 {
-        return Err("The downloaded installer is unexpectedly small; update cancelled.".into());
+        return Err("The downloaded installer is unexpectedly small; it will not be launched.".into());
     }
 
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(err)?.as_secs();
-    let installer_path = std::env::temp_dir().join(format!("EVE-Mate-update-{stamp}.exe"));
+    let installer_path = std::env::temp_dir().join(format!("EVE-Mate-v{version}-setup.exe"));
     tokio::fs::write(&installer_path, &bytes).await.map_err(err)?;
 
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-
-        // A detached helper waits for EVE Mate to exit, installs the update,
-        // and relaunches the same executable path after a successful install.
-        let app_path = std::env::current_exe().map_err(err)?;
-        let helper_path = std::env::temp_dir().join(format!("EVE-Mate-update-{stamp}.ps1"));
-        let helper = r#"
-param(
-    [Parameter(Mandatory=$true)][int]$AppPid,
-    [Parameter(Mandatory=$true)][string]$InstallerPath,
-    [Parameter(Mandatory=$true)][string]$AppPath
-)
-$ErrorActionPreference = 'Stop'
-$updateSucceeded = $false
-$logDir = Join-Path $env:LOCALAPPDATA 'EVE Mate'
-$logPath = Join-Path $logDir 'update.log'
-try {
-    New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-    "Updater started: $(Get-Date -Format o)" | Add-Content -LiteralPath $logPath -Encoding UTF8
-    "Installer: $InstallerPath" | Add-Content -LiteralPath $logPath -Encoding UTF8
-    "App: $AppPath; PID: $AppPid" | Add-Content -LiteralPath $logPath -Encoding UTF8
-
-    # Wait for Tauri to close before touching the installed executable.
-    # The app requests a normal exit after this detached helper is launched.
-    $deadline = (Get-Date).AddSeconds(120)
-    while ((Get-Process -Id $AppPid -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 250
-    }
-    if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {
-        "App did not exit within 120 seconds; stopping only original PID $AppPid." | Add-Content -LiteralPath $logPath -Encoding UTF8
-        Stop-Process -Id $AppPid -Force -ErrorAction Stop
-        Start-Sleep -Seconds 2
-    }
-    if (-not (Test-Path -LiteralPath $InstallerPath)) {
-        throw "Downloaded installer not found: $InstallerPath"
-    }
-
-    "Launching silent NSIS installer..." | Add-Content -LiteralPath $logPath -Encoding UTF8
-    # Force NSIS to update the exact directory from which this copy is running.
-    # Without /D, NSIS can choose a different default directory and leave the old
-    # executable untouched (the updater then appears to have done nothing).
-    $installDir = Split-Path -Parent $AppPath
-    "Installing into existing directory: $installDir" | Add-Content -LiteralPath $logPath -Encoding UTF8
-    $installer = Start-Process -FilePath $InstallerPath -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
-    "Installer exit code: $($installer.ExitCode)" | Add-Content -LiteralPath $logPath -Encoding UTF8
-    if ($installer.ExitCode -ne 0) {
-        throw "EVE Mate installer failed with exit code $($installer.ExitCode). Installer retained at $InstallerPath."
-    }
-
-    $verifyDeadline = (Get-Date).AddSeconds(30)
-    while (-not (Test-Path -LiteralPath $AppPath) -and (Get-Date) -lt $verifyDeadline) {
-        Start-Sleep -Milliseconds 500
-    }
-    if (-not (Test-Path -LiteralPath $AppPath)) {
-        throw "Installer returned success, but the application executable was not found at $AppPath. Installer retained at $InstallerPath."
-    }
-    "Installer completed; launching $AppPath." | Add-Content -LiteralPath $logPath -Encoding UTF8
-    $launched = Start-Process -FilePath $AppPath -PassThru
-    "Relaunch succeeded; new PID: $($launched.Id)" | Add-Content -LiteralPath $logPath -Encoding UTF8
-    $updateSucceeded = $true
-} catch {
-    try {
-        "UPDATE FAILED: $(Get-Date -Format o)" | Add-Content -LiteralPath $logPath -Encoding UTF8
-        ($_ | Out-String) | Add-Content -LiteralPath $logPath -Encoding UTF8
-    } catch {}
-} finally {
-    if ($updateSucceeded) {
-        Remove-Item -LiteralPath $InstallerPath -Force -ErrorAction SilentlyContinue
-    } else {
-        "Installer/helper retained for diagnosis. Installer: $InstallerPath; helper: $PSCommandPath" | Add-Content -LiteralPath $logPath -Encoding UTF8
-    }
-}
-"#;
-        tokio::fs::write(&helper_path, helper).await.map_err(err)?;
-        // Write diagnostics before launching the detached helper so failures
-        // in process creation cannot leave the user without an update log.
-        let log_dir = std::env::var_os("LOCALAPPDATA")
-            .map(std::path::PathBuf::from)
-            .ok_or("Windows LOCALAPPDATA environment variable is missing.")?
-            .join("EVE Mate");
-        tokio::fs::create_dir_all(&log_dir).await.map_err(err)?;
-        let log_path = log_dir.join("update.log");
-        tokio::fs::write(
-            &log_path,
-            format!("Update handoff prepared: {}\
-Installer: {}\
-App: {}\
-", stamp, installer_path.display(), app_path.display()),
-        ).await.map_err(err)?;
-
-        let powershell = std::env::var_os("SystemRoot")
-            .map(std::path::PathBuf::from)
-            .map(|root| root.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe"))
-            .filter(|path| path.exists())
-            .unwrap_or_else(|| std::path::PathBuf::from("powershell.exe"));
-        let mut command = std::process::Command::new(powershell);
-        command.args([
-            "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-            "-ExecutionPolicy", "Bypass", "-File",
-        ])
-        .arg(&helper_path)
-        .arg("-AppPid")
-        .arg(std::process::id().to_string())
-        .arg("-InstallerPath")
-        .arg(&installer_path)
-        .arg("-AppPath")
-        .arg(&app_path)
-        // Detached process flags keep the updater alive after EVE Mate exits.
-        .creation_flags(0x00000008 | 0x00000200 | 0x08000000);
-        command.spawn().map_err(|error| {
-            format!("Could not launch the Windows update helper. Diagnostic log: {}. Error: {}", log_path.display(), error)
-        })?;
-        app.exit(0);
+        std::process::Command::new(&installer_path)
+            .creation_flags(0x00000008 | 0x00000200)
+            .spawn()
+            .map_err(|error| format!("Installer downloaded to {}, but Windows could not start it: {error}", installer_path.display()))?;
+        Ok(format!("EVE Mate v{version} installer downloaded and started. Complete the installer to update the app."))
     }
     #[cfg(not(windows))]
     {
-        let _ = app;
         let _ = installer_path;
-        return Err("Automatic installation is currently supported on Windows only.".into());
+        Err("The published Windows installer was downloaded, but can only be started on Windows.".into())
     }
-    Ok(())
 }
 
 #[tauri::command]
