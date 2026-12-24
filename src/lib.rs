@@ -15,7 +15,7 @@ pub use esi_auth::{EsiAuthError, EsiOAuthClient, EsiTokenIdentity, EsiTokenSet, 
 pub use esi_sync::{EsiSyncService, SyncError, SyncSummary};
 pub use finance_service::{FinanceDashboard, FinanceService, FinanceServiceError};
 pub use models::*;
-pub use pi::{PiError, PiPlanetSnapshot, PiService, PiSyncState};
+pub use pi::{PiError, PiInventoryItem, PiPlanetSnapshot, PiService, PiSyncState};
 pub use storage::{AppStorage, StorageError};
 
 pub mod pi_planner;

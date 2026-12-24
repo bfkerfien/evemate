@@ -6,7 +6,15 @@ use thiserror::Error;
 
 use crate::{AppSettings, AppStorage, EsiAuthError, EsiClient, EsiError, EsiOAuthClient, EsiTokenVault};
 
-const PI_TRACKED_CHARACTER_IDS: [u64; 3] = [1193179227, 2113434059, 95319780];
+const PI_TRACKED_CHARACTER_IDS: [u64; 4] = [1193179227, 2113434059, 95319780, 90582096];
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PiInventoryItem {
+    pub type_id: u32,
+    pub type_name: String,
+    pub quantity: u64,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -22,6 +30,7 @@ pub struct PiPlanetSnapshot {
     pub num_pins: u32,
     pub synced_at: DateTime<Utc>,
     pub detail: Value,
+    pub launchpad_inventory: Vec<PiInventoryItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -75,6 +84,8 @@ impl PiService {
         snapshots.retain(|snapshot| PI_TRACKED_CHARACTER_IDS.contains(&snapshot.character_id));
         let mut errors = Vec::new();
         let mut system_names: HashMap<u64, String> = HashMap::new();
+        let mut pin_groups: HashMap<u32, Option<u64>> = HashMap::new();
+        let mut item_names: HashMap<u32, String> = HashMap::new();
         let tracked_characters: Vec<&crate::CharacterRecord> = characters.iter()
             .filter(|character| character.enabled && PI_TRACKED_CHARACTER_IDS.contains(&character.character_id))
             .collect();
@@ -133,6 +144,37 @@ impl PiService {
                         }
                         Err(error) => return Err(PiError::Esi(error)),
                     };
+                    let mut launchpad_inventory: HashMap<u32, u64> = HashMap::new();
+                    if let Some(pins) = detail.get("pins").and_then(Value::as_array) {
+                        for pin in pins {
+                            let Some(pin_type_id) = pin.get("type_id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
+                            let group_id = if let Some(group) = pin_groups.get(&pin_type_id) {
+                                *group
+                            } else {
+                                let group = esi.universe_type_info(pin_type_id).await.ok().and_then(|info| info.group_id);
+                                pin_groups.insert(pin_type_id, group);
+                                group
+                            };
+                            // EVE's Spaceports group (1030) contains planetary launchpads.
+                            if group_id != Some(1030) { continue; }
+                            let Some(contents) = pin.get("contents").and_then(Value::as_array) else { continue };
+                            for content in contents {
+                                let Some(type_id) = content.get("type_id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
+                                let quantity = content.get("amount").and_then(Value::as_u64).unwrap_or_default();
+                                if quantity == 0 { continue; }
+                                *launchpad_inventory.entry(type_id).or_insert(0) =
+                                    launchpad_inventory.get(&type_id).copied().unwrap_or_default().saturating_add(quantity);
+                                if !item_names.contains_key(&type_id) {
+                                    if let Ok(info) = esi.universe_type_info(type_id).await {
+                                        item_names.insert(type_id, info.name);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let launchpad_inventory = launchpad_inventory.into_iter().map(|(type_id, quantity)| {
+                        PiInventoryItem { type_id, type_name: item_names.get(&type_id).cloned().unwrap_or_else(|| format!("Type {type_id}")), quantity }
+                    }).collect();
                     let solar_system_id = colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default();
                     let solar_system_name = if let Some(name) = system_names.get(&solar_system_id) {
                         name.clone()
@@ -156,6 +198,7 @@ impl PiService {
                         num_pins: colony.get("num_pins").and_then(Value::as_u64).unwrap_or_default() as u32,
                         synced_at: Utc::now(),
                         detail,
+                        launchpad_inventory,
                     });
                     tokio::time::sleep(Duration::from_millis(150)).await;
                 }

@@ -54,6 +54,7 @@ pub struct EsiAsset {
 pub struct EsiTypeInfo {
     pub name: String,
     pub volume: Option<f64>,
+    pub group_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -225,7 +226,8 @@ impl EsiClient {
         let record = self.get_sde_record("types", u64::from(type_id)).await?;
         let name = sde_localized_string(record.get("name")).unwrap_or_else(|| format!("Type {type_id}"));
         let volume = record.get("volume").and_then(serde_json::Value::as_f64);
-        Ok(EsiTypeInfo { name, volume })
+        let group_id = record.get("groupID").or_else(|| record.get("group_id")).and_then(serde_json::Value::as_u64);
+        Ok(EsiTypeInfo { name, volume, group_id })
     }
 
     pub async fn character_info(&self, character_id: u64) -> Result<EsiCharacterInfo, EsiError> {
