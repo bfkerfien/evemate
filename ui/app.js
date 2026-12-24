@@ -367,6 +367,15 @@ function renderPiPlanner(planner){
   });
   const characterPlanets=currentPiPlanets.filter(p=>String(p.character_id)===String(currentPiCharacterId)).slice().sort((a,b)=>String(a.solar_system_name||"").localeCompare(String(b.solar_system_name||""))||String(a.planet_name||"").localeCompare(String(b.planet_name||""))||Number(a.planet_id)-Number(b.planet_id));
   const characterOptions=options.filter(o=>String(o.character_id)===String(currentPiCharacterId));
+  // Project the selected recipes for this character across a 30-day month.
+  // A missing quote makes the total incomplete rather than silently understating it.
+  const selectedCharacterOptions=characterOptions.filter(option=>option.selected);
+  const missingProfitQuote=selectedCharacterOptions.some(option=>option.estimated_profit_per_hour_isk==null);
+  const monthlyProfit=selectedCharacterOptions.reduce((sum,option)=>sum+Number(option.estimated_profit_per_hour_isk||0),0)*24*30;
+  const monthlyProfitNode=$("pi-character-monthly-profit");
+  if(monthlyProfitNode){
+    monthlyProfitNode.innerHTML='<span class="muted">Selected production · projected 30-day profit</span> <strong class="'+(missingProfitQuote?'muted':monthlyProfit>=0?'positive':'negative')+'">'+(missingProfitQuote?'Incomplete — missing Jita quote':esc(isk(monthlyProfit)))+'</strong>';
+  }
   const rows=[];
   for(const planet of characterPlanets){
     const planetOptions=characterOptions.filter(o=>String(o.planet_id)===String(planet.planet_id));
