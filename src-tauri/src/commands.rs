@@ -271,8 +271,18 @@ pub async fn connect_character(
 
 
 #[derive(Debug, Serialize)]
+pub struct PortfolioCharacterSummary {
+    pub character_id: u64,
+    pub name: String,
+    pub assets_isk: i64,
+    pub wallet_isk: i64,
+    pub net_worth_isk: i64,
+}
+
+#[derive(Debug, Serialize)]
 pub struct PortfolioDashboard {
     pub portfolio: evemate::PortfolioTotals,
+    pub character_summaries: Vec<PortfolioCharacterSummary>,
     pub characters: Vec<PortfolioCharacterRecord>,
     pub daily_snapshots: Vec<evemate::DailyNetWorthSnapshot>,
     pub monthly_start_isk: i64,
@@ -310,6 +320,10 @@ pub fn get_portfolio_dashboard(storage: State<'_, Arc<AppStorage>>) -> Result<Po
     let corporation: Option<CorporationRecord> = storage.read("corporation.json").map_err(err)?;
     let corp_id = corporation.map(|c| c.corporation_id);
     let portfolio = evemate::calculate_portfolio_totals(&assets, &prices, &entries, &ids, corp_id);
+    let character_summaries = characters.iter().filter(|c| c.enabled).map(|c| {
+        let totals = evemate::calculate_portfolio_totals(&assets, &prices, &entries, &[c.character_id], None);
+        PortfolioCharacterSummary { character_id: c.character_id, name: c.name.clone(), assets_isk: totals.character_assets_isk, wallet_isk: totals.character_cash_isk, net_worth_isk: totals.character_net_worth_isk }
+    }).collect();
     let now = Utc::now();
     let today = now.date_naive().to_string();
     let mut snapshots: Vec<evemate::DailyNetWorthSnapshot> = storage.read("portfolio_daily_net_worth.json").map_err(err)?;
@@ -330,7 +344,7 @@ pub fn get_portfolio_dashboard(storage: State<'_, Arc<AppStorage>>) -> Result<Po
         .map(|s| s.total_isk).unwrap_or(portfolio.grand_total_isk);
     let monthly_change_isk = portfolio.grand_total_isk.saturating_sub(monthly_start_isk);
     let monthly_change_percent = if monthly_start_isk > 0 { monthly_change_isk as f64 * 100.0 / monthly_start_isk as f64 } else { 0.0 };
-    Ok(PortfolioDashboard { portfolio, characters, daily_snapshots: snapshots, monthly_start_isk, monthly_change_isk, monthly_change_percent })
+    Ok(PortfolioDashboard { portfolio, character_summaries, characters, daily_snapshots: snapshots, monthly_start_isk, monthly_change_isk, monthly_change_percent })
 }
 
 #[tauri::command]
