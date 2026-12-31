@@ -15,7 +15,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::models::{
-    AppSettings, AssetRecord, CharacterRecord, CorporationRecord, IskHourSession, MarketPrice,
+    AppSettings, AssetRecord, CharacterRecord, CorporationRecord, IskHourSession, MarketPrice, PortfolioCharacterRecord,
     SiteEvent, TypeMetadata, WalletEntry, WorkerState,
 };
 
@@ -50,6 +50,8 @@ impl AppStorage {
 
         store.initialize_file("settings.json", &AppSettings::default())?;
         store.initialize_file("characters.json", &Vec::<CharacterRecord>::new())?;
+        store.initialize_file("portfolio_characters.json", &Vec::<PortfolioCharacterRecord>::new())?;
+        store.initialize_file("portfolio_daily_net_worth.json", &Vec::<crate::DailyNetWorthSnapshot>::new())?;
         store.initialize_file("corporation.json", &Option::<CorporationRecord>::None)?;
         store.initialize_file("wallet_entries.json", &Vec::<WalletEntry>::new())?;
         store.initialize_file("site_events.json", &Vec::<SiteEvent>::new())?;
