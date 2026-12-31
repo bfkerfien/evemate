@@ -184,6 +184,7 @@ async function loadPortfolio(){
     ["CORPORATION WALLETS",p.corporation_cash_isk],
     ["MONTHLY CHANGE",data.monthly_change_isk]
   ].map(([label,value])=>`<div class="metric-card"><span>${esc(label)}</span><strong>${esc(isk(value))}</strong></div>`).join("");
+  $("portfolio-transactions").innerHTML=data.wallet_entries.map(e=>`<tr><td>${esc(date(e.date))}</td><td>${esc(e.owner_kind==="corporation"?"Corporation":(data.characters.find(c=>c.character_id===e.owner_id)?.name||e.owner_id))}</td><td>${e.wallet_division? "Division "+e.wallet_division:"Character wallet"}</td><td>${esc(e.reference_type||e.description)}</td><td>${esc(isk(e.amount_isk))}</td><td>${esc(isk(e.balance_isk))}</td></tr>`).join("")||'<tr><td colspan="6" class="muted">No wallet transactions have synced yet.</td></tr>';
   const monthMap={};
   for(const snap of data.daily_snapshots){const key=String(snap.date).slice(0,7);if(!monthMap[key])monthMap[key]={first:snap,last:snap};else monthMap[key].last=snap;}
   $("portfolio-monthly-history").innerHTML=Object.entries(monthMap).sort((a,b)=>b[0].localeCompare(a[0])).map(([month,values])=>{const change=Number(values.last.total_isk||0)-Number(values.first.total_isk||0);return `<div class="detail-row"><span>${esc(month)} · ${esc(isk(values.first.total_isk))} → ${esc(isk(values.last.total_isk))}</span><strong class="${change<0?"negative":"positive"}">${esc(isk(change))}</strong></div>`;}).join("")||'<p class="muted">Monthly history will build as daily snapshots are recorded.</p>';
