@@ -3,7 +3,7 @@ use evemate::{toggle_explored, ExplorationSignature, ExplorationSystem, CynoInfr
 use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
-    EsiTokenSet, EsiTokenVault, FinanceDashboard, FinanceService, IskHourSession,
+    EsiTokenSet, EsiTokenVault, FinanceDashboard, FinanceService, IskHourSession, PortfolioCharacterRecord,
     LocalOAuthCallbackListener, PiPlanetSnapshot, PiPlannerResult, PiService, PiSyncState, SessionTotals, ShipPerformance, SiteEvent, WalletEntry, WorkerState,
 };
 use serde::Serialize;
@@ -267,6 +267,98 @@ pub async fn connect_character(
     }
     storage.write("characters.json", &characters).map_err(err)?;
     Ok(format!("Connected {}. Its ESI token is stored in Windows Credential Manager.", identity.character_name))
+}
+
+
+#[derive(Debug, Serialize)]
+pub struct PortfolioDashboard {
+    pub portfolio: evemate::PortfolioTotals,
+    pub characters: Vec<PortfolioCharacterRecord>,
+    pub daily_snapshots: Vec<evemate::DailyNetWorthSnapshot>,
+    pub monthly_start_isk: i64,
+    pub monthly_change_isk: i64,
+    pub monthly_change_percent: f64,
+}
+
+#[tauri::command]
+pub fn get_portfolio_characters(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<PortfolioCharacterRecord>, String> {
+    storage.read("portfolio_characters.json").map_err(err)
+}
+
+#[tauri::command]
+pub fn save_portfolio_characters(
+    characters: Vec<PortfolioCharacterRecord>,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<(), String> {
+    if characters.len() > 15 { return Err("The consolidated financial module supports up to 15 characters.".into()); }
+    let mut ids = std::collections::HashSet::new();
+    for character in &characters {
+        if character.character_id == 0 || !ids.insert(character.character_id) {
+            return Err("Portfolio character IDs must be valid and unique.".into());
+        }
+    }
+    storage.write("portfolio_characters.json", &characters).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_portfolio_dashboard(storage: State<'_, Arc<AppStorage>>) -> Result<PortfolioDashboard, String> {
+    let characters: Vec<PortfolioCharacterRecord> = storage.read("portfolio_characters.json").map_err(err)?;
+    let ids: Vec<u64> = characters.iter().filter(|c| c.enabled).map(|c| c.character_id).collect();
+    let assets: Vec<evemate::AssetRecord> = storage.read("assets.json").map_err(err)?;
+    let prices: Vec<evemate::MarketPrice> = storage.read("market_prices.json").map_err(err)?;
+    let entries: Vec<WalletEntry> = storage.read("wallet_entries.json").map_err(err)?;
+    let corporation: Option<CorporationRecord> = storage.read("corporation.json").map_err(err)?;
+    let corp_id = corporation.map(|c| c.corporation_id);
+    let portfolio = evemate::calculate_portfolio_totals(&assets, &prices, &entries, &ids, corp_id);
+    let now = Utc::now();
+    let today = now.date_naive().to_string();
+    let mut snapshots: Vec<evemate::DailyNetWorthSnapshot> = storage.read("portfolio_daily_net_worth.json").map_err(err)?;
+    let snapshot = evemate::DailyNetWorthSnapshot {
+        date: today.clone(),
+        total_isk: portfolio.grand_total_isk,
+        character_assets_isk: portfolio.character_assets_isk,
+        character_wallets_isk: portfolio.character_cash_isk,
+        corporation_assets_isk: portfolio.corporation_assets_isk,
+        corporation_wallets_isk: portfolio.corporation_cash_isk,
+        recorded_at: Some(now),
+    };
+    if snapshots.last().is_some_and(|s| s.date == today) { *snapshots.last_mut().unwrap() = snapshot; }
+    else { snapshots.push(snapshot); }
+    storage.write("portfolio_daily_net_worth.json", &snapshots).map_err(err)?;
+    let month_prefix = now.format("%Y-%m").to_string();
+    let monthly_start_isk = snapshots.iter().find(|s| s.date.starts_with(&month_prefix))
+        .map(|s| s.total_isk).unwrap_or(portfolio.grand_total_isk);
+    let monthly_change_isk = portfolio.grand_total_isk.saturating_sub(monthly_start_isk);
+    let monthly_change_percent = if monthly_start_isk > 0 { monthly_change_isk as f64 * 100.0 / monthly_start_isk as f64 } else { 0.0 };
+    Ok(PortfolioDashboard { portfolio, characters, daily_snapshots: snapshots, monthly_start_isk, monthly_change_isk, monthly_change_percent })
+}
+
+#[tauri::command]
+pub async fn connect_portfolio_character(
+    app: AppHandle,
+    character_id: u64,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<String, String> {
+    if character_id == 0 { return Err("Enter a valid character ID first.".into()); }
+    let settings: AppSettings = storage.read("settings.json").map_err(err)?;
+    let client_id = settings.esi_client_id.as_deref().ok_or("Set the EVE SSO Client ID in Settings first.")?;
+    let mut characters: Vec<PortfolioCharacterRecord> = storage.read("portfolio_characters.json").map_err(err)?;
+    if !characters.iter().any(|c| c.character_id == character_id) && characters.len() >= 15 {
+        return Err("The consolidated financial module supports up to 15 characters.".into());
+    }
+    let scopes = ["esi-wallet.read_character_wallet.v1", "esi-assets.read_assets.v1", "esi-universe.read_structures.v1"];
+    let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes, &scopes).await?;
+    if identity.character_id != character_id {
+        return Err(format!("Authenticated as {}, but requested character ID {}. No token was saved.", identity.character_name, character_id));
+    }
+    EsiTokenVault::store("character", character_id, &tokens).map_err(err)?;
+    if let Some(existing) = characters.iter_mut().find(|c| c.character_id == character_id) {
+        existing.name = identity.character_name.clone(); existing.enabled = true;
+    } else {
+        characters.push(PortfolioCharacterRecord { character_id, name: identity.character_name.clone(), enabled: true });
+    }
+    storage.write("portfolio_characters.json", &characters).map_err(err)?;
+    Ok(format!("Connected {} to consolidated financial tracking.", identity.character_name))
 }
 
 #[tauri::command]
