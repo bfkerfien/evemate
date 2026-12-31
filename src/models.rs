@@ -57,6 +57,14 @@ pub struct CorporationRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
+pub struct PortfolioCharacterRecord {
+    pub character_id: u64,
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct WalletEntry {
     pub id: String,
     pub owner_id: u64,
