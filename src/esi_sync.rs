@@ -59,7 +59,9 @@ impl EsiSyncService {
         // a journal outage must never prevent the asset endpoint from running.
         let mut sync_characters: Vec<crate::CharacterRecord> = characters;
         for character in portfolio_characters.into_iter().filter(|character| character.enabled) {
-            if !sync_characters.iter().any(|existing| existing.character_id == character.character_id) {
+            if let Some(existing) = sync_characters.iter_mut().find(|existing| existing.character_id == character.character_id) {
+                existing.enabled = true;
+            } else {
                 sync_characters.push(crate::CharacterRecord { character_id: character.character_id, name: character.name, enabled: true });
             }
         }
