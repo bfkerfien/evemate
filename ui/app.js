@@ -184,6 +184,9 @@ async function loadPortfolio(){
     ["CORPORATION WALLETS",p.corporation_cash_isk],
     ["MONTHLY CHANGE",data.monthly_change_isk]
   ].map(([label,value])=>`<div class="metric-card"><span>${esc(label)}</span><strong>${esc(isk(value))}</strong></div>`).join("");
+  const monthMap={};
+  for(const snap of data.daily_snapshots){const key=String(snap.date).slice(0,7);if(!monthMap[key])monthMap[key]={first:snap,last:snap};else monthMap[key].last=snap;}
+  $("portfolio-monthly-history").innerHTML=Object.entries(monthMap).sort((a,b)=>b[0].localeCompare(a[0])).map(([month,values])=>{const change=Number(values.last.total_isk||0)-Number(values.first.total_isk||0);return `<div class="detail-row"><span>${esc(month)} · ${esc(isk(values.first.total_isk))} → ${esc(isk(values.last.total_isk))}</span><strong class="${change<0?"negative":"positive"}">${esc(isk(change))}</strong></div>`;}).join("")||'<p class="muted">Monthly history will build as daily snapshots are recorded.</p>';
   $("portfolio-history").innerHTML=`<div class="detail-row"><span>Month opening net worth (first recorded snapshot)</span><strong>${esc(isk(data.monthly_start_isk))}</strong></div><div class="detail-row"><span>Monthly net-worth change</span><strong class="${data.monthly_change_isk<0?"negative":"positive"}">${esc(isk(data.monthly_change_isk))} (${Number(data.monthly_change_percent||0).toFixed(2)}%)</strong></div>`+
     data.daily_snapshots.slice(-14).reverse().map(row=>`<div class="detail-row"><span>${esc(row.date)} · daily net worth</span><strong>${esc(isk(row.total_isk))}</strong></div>`).join("");
   $("portfolio-character-list").innerHTML=data.character_summaries.map(c=>`<div class="detail-row"><span>${esc(c.name)} · ${esc(c.character_id)}<small>Assets ${esc(isk(c.assets_isk))} · Wallet ${esc(isk(c.wallet_isk))}</small></span><strong>${esc(isk(c.net_worth_isk))}</strong></div>`).join("")||'<p class="muted">No portfolio characters connected yet.</p>';
