@@ -48,6 +48,7 @@ impl EsiSyncService {
         let settings: AppSettings = self.storage.read("settings.json")?;
         let client_id = settings.esi_client_id.as_deref().ok_or(SyncError::MissingClientId)?;
         let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
+        let portfolio_characters: Vec<crate::PortfolioCharacterRecord> = self.storage.read("portfolio_characters.json")?;
         let corporation: Option<CorporationRecord> = self.storage.read("corporation.json")?;
         let mut wallet_entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
         let mut assets: Vec<AssetRecord> = self.storage.read("assets.json")?;
@@ -56,7 +57,13 @@ impl EsiSyncService {
 
         // Each owner and each data family is isolated. A missing wallet scope or
         // a journal outage must never prevent the asset endpoint from running.
-        for character in characters.iter().filter(|character| character.enabled) {
+        let mut sync_characters: Vec<crate::CharacterRecord> = characters;
+        for character in portfolio_characters.into_iter().filter(|character| character.enabled) {
+            if !sync_characters.iter().any(|existing| existing.character_id == character.character_id) {
+                sync_characters.push(crate::CharacterRecord { character_id: character.character_id, name: character.name, enabled: true });
+            }
+        }
+        for character in sync_characters.iter().filter(|character| character.enabled) {
             let tokens = match self.usable_token("character", character.character_id, client_id).await {
                 Ok(tokens) => tokens,
                 Err(error) => {
