@@ -23,6 +23,7 @@
             <button class="nav-item" data-page="settings">Settings</button>
           </div>
         </div>
+        <button class="nav-item" data-page="portfolio">Consolidated Finances</button>
         <div class="nav-group" id="exploration-group"><button class="nav-group-toggle" type="button" aria-expanded="false" aria-controls="exploration-subnav"><span class="nav-group-icon">⌖</span><span>Exploration</span><span class="nav-group-chevron">▾</span></button><div class="nav-submenu" id="exploration-subnav"><button class="nav-item" data-page="exploration">Regional Map</button></div></div>
         <div class="nav-group" id="pi-group">
           <button class="nav-group-toggle pi-nav-toggle" type="button" aria-expanded="false" aria-controls="pi-subnav"><span class="nav-group-icon">◎</span><span>PI</span><span class="nav-group-chevron">▾</span></button>
@@ -149,6 +150,10 @@
         <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SIGNATURES & WORMHOLES</p><h2 id="exploration-selected-title">Select a system</h2></div></div>
           <div class="table-wrap"><table><thead><tr><th>Signature</th><th>Group</th><th>Type</th><th>Name</th><th>Wormhole</th><th>Connection</th><th>Last scanned</th></tr></thead><tbody id="exploration-signatures-table"><tr><td colspan="7" class="muted">Choose a system to view its signatures.</td></tr></tbody></table></div>
         </article>
+      </section>
+      <section id="page-portfolio" class="page">
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">CONSOLIDATED PORTFOLIO</p><h2>All-character net worth</h2></div><button class="button secondary" id="portfolio-refresh">Refresh portfolio</button></div><div class="finance-metrics" id="portfolio-metrics"></div><div id="portfolio-history" class="detail-list"></div></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">INDEPENDENT CHARACTER CONFIGURATION</p><h2>Portfolio characters · maximum 15</h2></div></div><p class="muted">This list is separate from Potchven Finances and PI. Connecting a character here adds its wallet and assets to consolidated tracking without changing the four-character Potchven configuration.</p><div class="character-field"><label>Character ID<input id="portfolio-character-id" type="number" min="1" placeholder="EVE character ID"></label><button class="button primary" id="portfolio-connect">Connect portfolio character</button></div><div id="portfolio-character-list" class="detail-list"></div></article>
       </section>
       <section id="page-settings" class="page">
         <div class="content-grid">
