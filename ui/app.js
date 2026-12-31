@@ -76,7 +76,8 @@ function navigate(page) {
   document.querySelectorAll(".nav-item").forEach(node=>node.classList.toggle("active",node.dataset.page===page));
   $("page-"+page).classList.add("active");
   document.querySelectorAll(".finance-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.financePage===page));
-  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Assets",sessions:"ISK per Hour",settings:"Settings",pi:"PI"})[page];
+  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Assets",sessions:"ISK per Hour",settings:"Settings",pi:"PI",portfolio:"Consolidated Finances"})[page];
+  if(page==="portfolio") loadPortfolio().catch(e=>notice(String(e),true));
   const group=$(page==="pi"?"pi-group":"potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
   if(group){group.classList.add("open");toggle?.setAttribute("aria-expanded","true");}
   if(page==="finances") loadWallet();
@@ -171,6 +172,22 @@ async function loadSessions(){
     return `<div class="weekday-row"><strong>${day}</strong><div class="weekday-track"><div class="weekday-bar" style="width:${width}%"></div></div><strong class="weekday-value">${esc(isk(values[i]))} ISK/hr</strong><small>${totals[i].count} ${totals[i].count===1?"session":"sessions"}</small></div>`;
   }).join("");
 }
+
+async function loadPortfolio(){
+  const data=await invoke("get_portfolio_dashboard");
+  const p=data.portfolio;
+  $("portfolio-metrics").innerHTML=[
+    ["TOTAL PORTFOLIO NET WORTH",p.grand_total_isk],
+    ["CHARACTER ASSETS",p.character_assets_isk],
+    ["CHARACTER WALLET BALANCES",p.character_cash_isk],
+    ["CORPORATION ASSETS",p.corporation_assets_isk],
+    ["CORPORATION WALLETS",p.corporation_cash_isk],
+    ["MONTHLY CHANGE",data.monthly_change_isk]
+  ].map(([label,value])=>`<div class="metric-card"><span>${esc(label)}</span><strong>${esc(isk(value))}</strong></div>`).join("");
+  $("portfolio-history").innerHTML=`<div class="detail-row"><span>Month opening net worth (first recorded snapshot)</span><strong>${esc(isk(data.monthly_start_isk))}</strong></div><div class="detail-row"><span>Monthly net-worth change</span><strong class="${data.monthly_change_isk<0?"negative":"positive"}">${esc(isk(data.monthly_change_isk))} (${Number(data.monthly_change_percent||0).toFixed(2)}%)</strong></div>`+
+    data.daily_snapshots.slice(-14).reverse().map(row=>`<div class="detail-row"><span>${esc(row.date)} · daily net worth</span><strong>${esc(isk(row.total_isk))}</strong></div>`).join("");
+  $("portfolio-character-list").innerHTML=data.characters.map(c=>`<div class="detail-row"><span>${esc(c.name)} · ${esc(c.character_id)}</span><strong>${c.enabled?"Included":"Disabled"}</strong></div>`).join("")||'<p class="muted">No portfolio characters connected yet.</p>';
+}
 async function loadSettings(){
   [settings,characters,corporation]=await Promise.all([invoke("get_settings"),invoke("get_characters"),invoke("get_corporation")]);
   $("esi-client-id").value=settings.esi_client_id||"";
@@ -239,6 +256,14 @@ $("sync-button").addEventListener("click",syncNow);
 $("market-refresh-button").addEventListener("click",async()=>{
   try{$("market-refresh-button").disabled=true;notice(await invoke("refresh_market_prices"));await loadDashboard();}
   catch(e){notice(String(e),true)}finally{$("market-refresh-button").disabled=false}
+});
+
+$("portfolio-refresh")?.addEventListener("click",()=>loadPortfolio().catch(e=>notice(String(e),true)));
+$("portfolio-connect")?.addEventListener("click",async()=>{
+  const id=Number($("portfolio-character-id").value||0);
+  if(!id){notice("Enter a valid character ID.",true);return;}
+  try{$("portfolio-connect").disabled=true;notice("Opening EVE SSO for consolidated portfolio tracking…");notice(await invoke("connect_portfolio_character",{characterId:id}));$("portfolio-character-id").value="";await loadPortfolio();}
+  catch(e){notice(String(e),true)}finally{$("portfolio-connect").disabled=false}
 });
 $("save-settings").addEventListener("click",()=>saveSettings().catch(e=>notice(String(e),true)));
 $("save-characters").addEventListener("click",()=>saveCharacters().catch(e=>notice(String(e),true)));
