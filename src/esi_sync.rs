@@ -49,7 +49,9 @@ impl EsiSyncService {
         let client_id = settings.esi_client_id.as_deref().ok_or(SyncError::MissingClientId)?;
         let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
         let portfolio_characters: Vec<crate::PortfolioCharacterRecord> = self.storage.read("portfolio_characters.json")?;
+        let portfolio_ids: Vec<u64> = portfolio_characters.iter().filter(|character| character.enabled).map(|character| character.character_id).collect();
         let corporation: Option<CorporationRecord> = self.storage.read("corporation.json")?;
+        let portfolio_corporation_id = corporation.as_ref().map(|record| record.corporation_id);
         let mut wallet_entries: Vec<WalletEntry> = self.storage.read("wallet_entries.json")?;
         let mut assets: Vec<AssetRecord> = self.storage.read("assets.json")?;
         let mut summary = SyncSummary::default();
@@ -236,6 +238,30 @@ impl EsiSyncService {
         // Persist every successful owner result even when another owner failed.
         self.storage.write("wallet_entries.json", &wallet_entries)?;
         self.storage.write("assets.json", &assets)?;
+        // Keep the independent consolidated portfolio history current in the
+        // background, even when the user does not open its dashboard.
+        if !portfolio_ids.is_empty() {
+            let prices: Vec<MarketPrice> = self.storage.read("market_prices.json")?;
+            let totals = crate::calculate_portfolio_totals(&assets, &prices, &wallet_entries, &portfolio_ids, portfolio_corporation_id);
+            let now = Utc::now();
+            let today = now.date_naive().to_string();
+            let mut snapshots: Vec<crate::DailyNetWorthSnapshot> = self.storage.read("portfolio_daily_net_worth.json")?;
+            let snapshot = crate::DailyNetWorthSnapshot {
+                date: today.clone(),
+                total_isk: totals.grand_total_isk,
+                character_assets_isk: totals.character_assets_isk,
+                character_wallets_isk: totals.character_cash_isk,
+                corporation_assets_isk: totals.corporation_assets_isk,
+                corporation_wallets_isk: totals.corporation_cash_isk,
+                recorded_at: Some(now),
+            };
+            if snapshots.last().is_some_and(|existing| existing.date == today) {
+                *snapshots.last_mut().expect("last snapshot exists") = snapshot;
+            } else {
+                snapshots.push(snapshot);
+            }
+            self.storage.write("portfolio_daily_net_worth.json", &snapshots)?;
+        }
         let error_text = if failures.is_empty() { None } else { Some(failures.join(" | ")) };
         record_worker_state(&self.storage, "finance_and_assets", Utc::now(), error_text)?;
         Ok(summary)
