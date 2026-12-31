@@ -186,7 +186,7 @@ async function loadPortfolio(){
   ].map(([label,value])=>`<div class="metric-card"><span>${esc(label)}</span><strong>${esc(isk(value))}</strong></div>`).join("");
   $("portfolio-history").innerHTML=`<div class="detail-row"><span>Month opening net worth (first recorded snapshot)</span><strong>${esc(isk(data.monthly_start_isk))}</strong></div><div class="detail-row"><span>Monthly net-worth change</span><strong class="${data.monthly_change_isk<0?"negative":"positive"}">${esc(isk(data.monthly_change_isk))} (${Number(data.monthly_change_percent||0).toFixed(2)}%)</strong></div>`+
     data.daily_snapshots.slice(-14).reverse().map(row=>`<div class="detail-row"><span>${esc(row.date)} · daily net worth</span><strong>${esc(isk(row.total_isk))}</strong></div>`).join("");
-  $("portfolio-character-list").innerHTML=data.characters.map(c=>`<div class="detail-row"><span>${esc(c.name)} · ${esc(c.character_id)}</span><strong>${c.enabled?"Included":"Disabled"}</strong></div>`).join("")||'<p class="muted">No portfolio characters connected yet.</p>';
+  $("portfolio-character-list").innerHTML=data.character_summaries.map(c=>`<div class="detail-row"><span>${esc(c.name)} · ${esc(c.character_id)}<small>Assets ${esc(isk(c.assets_isk))} · Wallet ${esc(isk(c.wallet_isk))}</small></span><strong>${esc(isk(c.net_worth_isk))}</strong></div>`).join("")||'<p class="muted">No portfolio characters connected yet.</p>';
 }
 async function loadSettings(){
   [settings,characters,corporation]=await Promise.all([invoke("get_settings"),invoke("get_characters"),invoke("get_corporation")]);
