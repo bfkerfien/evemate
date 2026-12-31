@@ -16,7 +16,7 @@ use crate::{
 pub enum FinanceServiceError {
     #[error("storage error: {0}")]
     Storage(#[from] StorageError),
-    #[error("exactly three enabled finance characters are required; found {0}")]
+    #[error("exactly four enabled Potchven finance characters are required; found {0}")]
     CharacterCount(usize),
     #[error("an ISK/hour session is already active")]
     SessionAlreadyRunning,
@@ -61,7 +61,7 @@ impl<'a> FinanceService<'a> {
             .map(|character| character.character_id)
             .collect();
 
-        if active_ids.len() != 3 {
+        if active_ids.len() != 4 {
             return Err(FinanceServiceError::CharacterCount(active_ids.len()));
         }
 
@@ -272,6 +272,7 @@ mod tests {
             CharacterRecord { character_id: 11, name: "One".into(), enabled: true },
             CharacterRecord { character_id: 22, name: "Two".into(), enabled: true },
             CharacterRecord { character_id: 33, name: "Three".into(), enabled: true },
+            CharacterRecord { character_id: 44, name: "Four".into(), enabled: true },
         ];
         storage.write("characters.json", &characters).unwrap();
 
