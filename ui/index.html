@@ -122,6 +122,11 @@
       </section>
       <section id="page-pi" class="page">
         <section class="finance-cycle pi-hero"><div class="finance-cycle-copy"><p class="finance-kicker">PLANETARY INTERACTION · THREE CHARACTERS</p><h2>PI OPERATIONS</h2><p>Extractor timers, colony status and production infrastructure from the latest ESI snapshot.</p></div><div class="finance-countdown"><strong id="pi-planet-count">—</strong><span>PLANETS</span></div><button type="button" class="finance-button" id="pi-sync-button">↻ SYNC PI</button></section>
+        <nav class="finance-tabs pi-module-tabs" aria-label="PI tools">
+          <button type="button" class="finance-tab active" data-pi-tab="production">PI PRODUCTION</button>
+          <button type="button" class="finance-tab" data-pi-tab="seals">AUTO-INTEGRITY SEALS</button>
+        </nav>
+        <div id="pi-tab-production">
         <div class="finance-metrics" id="pi-cards"></div>
         <article class="panel"><div class="panel-heading"><div><p class="eyebrow">COLONY STATUS</p><h2>Extractor attention · next 9 hours</h2></div><span class="pill" id="pi-last-sync">Not synchronized</span></div>
           <div class="table-wrap"><table><thead><tr><th>Character</th><th>Planet</th><th>Extracting</th><th>Extractor expiry</th><th>Status</th></tr></thead><tbody id="pi-planets-table"><tr><td colspan="5" class="muted">PI data has not been synchronized yet.</td></tr></tbody></table></div>
@@ -139,6 +144,22 @@
           <div class="table-wrap"><table><thead><tr><th>Character / planet</th><th>Purchase</th><th class="number">Quantity (16 days)</th><th class="number">Jita sell</th><th class="number">Est. 16-day cost</th></tr></thead><tbody id="pi-shopping-table"><tr><td colspan="5" class="muted">Select production options above to build the shopping list.</td></tr></tbody></table></div>
         </article>
         <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ESI SNAPSHOT</p><h2>Data freshness</h2></div></div><p class="muted">ESI colony data is cached by CCP and reflects the latest server-side colony snapshot. Countdown timers use the expiry timestamps returned by ESI; they cannot force an unattended colony to refresh. Re-open a planet in-game if its reported state appears stale.</p></article>
+        </div>
+        <section id="pi-tab-seals" class="hidden">
+          <article class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">MANUFACTURING PROFITABILITY</p><h2>Auto-Integrity Preservation Seal</h2><p class="muted">Initial calculator · one manufacturing run produces 3 seals. Enter current Jita prices to calculate the margin.</p></div><span class="pill">Jita pricing</span></div>
+            <div class="seal-calculator-grid">
+              <label>Supertensile Plastics · Jita buy (ISK)<input id="seal-supertensile-price" type="number" min="0" step="any" placeholder="Enter Jita buy price"></label>
+              <label>Nanites · Jita buy (ISK)<input id="seal-nanites-price" type="number" min="0" step="any" placeholder="Enter Jita buy price"></label>
+              <label>Reinforced Carbon Fiber · Jita sell (ISK)<input id="seal-carbon-price" type="number" min="0" step="any" placeholder="Enter Jita sell price"></label>
+              <label>Auto-Integrity Preservation Seal · Jita buy (ISK)<input id="seal-output-price" type="number" min="0" step="any" placeholder="Enter Jita buy price"></label>
+            </div>
+            <div class="seal-fee-summary"><span>Sales tax <strong>3.7%</strong></span><span>Buy-order broker fee <strong>1.4%</strong></span><span>Output per run <strong>3 seals</strong></span></div>
+            <div class="button-row"><button type="button" class="button primary" id="seal-calculate">Calculate profitability</button><button type="button" class="button secondary" id="seal-clear">Clear prices</button></div>
+            <div id="seal-results" class="seal-results" aria-live="polite"><p class="muted">Enter the four Jita prices and calculate to see material cost, after-tax sales revenue and estimated profit per run.</p></div>
+            <p class="muted">Pricing rules: PI materials use Jita buy prices plus the 1.4% buy-order fee. Reinforced Carbon Fiber uses Jita sell price. Finished seals are sold at Jita buy price after 3.7% sales tax. Manufacturing fees, job installation costs and hauling are not included.</p>
+          </article>
+        </section>
       </section>
       <section id="page-exploration" class="page">
         <article class="panel"><div class="panel-heading"><div><p class="eyebrow">REGIONAL EXPLORATION</p><h2>Branch · Tenal · Venal · Geminate</h2></div><button class="button secondary" id="exploration-refresh">↻ REFRESH</button></div>
