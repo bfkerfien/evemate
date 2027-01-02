@@ -4,7 +4,7 @@ use evemate::{
     corporation_telemetry_quantity, AppSettings, AppStorage, CharacterRecord,
     CorporationRecord, EsiClient, EsiOAuthClient, EsiSyncService, EsiTokenIdentity,
     EsiTokenSet, EsiTokenVault, FinanceDashboard, FinanceService, IskHourSession, PortfolioCharacterRecord,
-    LocalOAuthCallbackListener, PiPlanetSnapshot, PiPlannerResult, PiService, PiSyncState, SessionTotals, ShipPerformance, SiteEvent, WalletEntry, WorkerState,
+    LocalOAuthCallbackListener, PiPlanetSnapshot, PiPlannerResult, PiService, PiSyncState, SessionTotals, ShipPerformance, SiteEvent, WalletEntry, WorkerState, PiManualStock,
 };
 use serde::Serialize;
 use std::sync::Arc;
@@ -555,6 +555,32 @@ pub async fn download_and_start_app_update(
         let _ = installer_path;
         Err("The published Windows installer was downloaded, but can only be started on Windows.".into())
     }
+}
+
+#[tauri::command]
+pub fn get_pi_manual_stock(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<PiManualStock>, String> {
+    storage.read("pi_manual_stock.json").map_err(err)
+}
+
+#[tauri::command]
+pub fn set_pi_manual_stock(
+    character_id: u64, planet_id: u64, type_id: u32, type_name: String, quantity: u64,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<Vec<PiManualStock>, String> {
+    if type_id == 0 || type_name.trim().is_empty() || type_name.len() > 120 || quantity > 1_000_000_000_000 {
+        return Err("Enter a valid PI item and quantity.".into());
+    }
+    let planets: Vec<PiPlanetSnapshot> = storage.read("pi_planets.json").map_err(err)?;
+    if !planets.iter().any(|p| p.character_id == character_id && p.planet_id == planet_id) {
+        return Err("That planet is not present in the current PI snapshot. Synchronize PI and try again.".into());
+    }
+    let mut stock: Vec<PiManualStock> = storage.read("pi_manual_stock.json").unwrap_or_default();
+    stock.retain(|row| !(row.character_id == character_id && row.planet_id == planet_id && row.type_id == type_id));
+    if quantity > 0 {
+        stock.push(PiManualStock { character_id, planet_id, type_id, type_name: type_name.trim().to_string(), quantity, updated_at: Some(Utc::now()) });
+    }
+    storage.write("pi_manual_stock.json", &stock).map_err(err)?;
+    Ok(stock)
 }
 
 #[tauri::command]

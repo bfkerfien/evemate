@@ -8,6 +8,7 @@ let sessions = [];
 let currentPiPlanets = [];
 let currentPiPlanner = null;
 let currentPiCharacterId = null;
+let currentPiManualStock = [];
 // Register the PI action before the rest of the page initialization. This keeps
 // the button responsive even if an unrelated dashboard initializer fails later.
 let piSelectionWrites = Promise.resolve();
@@ -495,18 +496,31 @@ function renderPiPlanner(planner){
   }
   const inventoryRows=[];
   for(const planet of characterPlanets){
-    const contents=(planet.launchpad_inventory||[]).filter(item=>piCommodityIds.has(Number(item.type_id)));
-    const total=contents.length?contents.map(item=>'<div>'+esc(item.type_name)+' <strong class="number">'+Number(item.quantity||0).toLocaleString()+'</strong></div>').join(""):'<span class="muted">No P1/P2 stock reported</span>';
-    const p2Hours=options.filter(option=>Number(option.planet_id)===Number(planet.planet_id)).map(option=>{
-      const extracted=(planet.launchpad_inventory||[]).find(item=>Number(item.type_id)===Number(option.extracted_p1_type_id))?.quantity||0;
-      const purchased=(planet.launchpad_inventory||[]).find(item=>Number(item.type_id)===Number(option.purchased_p1_type_id))?.quantity||0;
-      const hourly=Number(option.facilities_assigned||0)*40;
-      return hourly>0?{name:option.output_name,hours:Math.floor(Math.min(Number(extracted),Number(purchased))/hourly)}:null;
-    }).filter(Boolean);
-    const hoursText=p2Hours.length?p2Hours.map(row=>esc(row.name)+': <strong>'+row.hours.toLocaleString()+'h</strong>').join("<br>"):'<span class="muted">No P2 recipe options</span>';
-    inventoryRows.push('<tr><td>'+esc(piPlanetLabel(planet))+'</td><td>'+total+'</td><td>'+hoursText+'</td></tr>');
+    const contents=(planet.esi_inventory||planet.launchpad_inventory||[]).filter(item=>piCommodityIds.has(Number(item.type_id)));
+    const total=contents.length?contents.map(item=>'<div>'+esc(item.type_name)+' <strong class="number">'+Number(item.quantity||0).toLocaleString()+'</strong></div>').join(""):'<span class="muted">No matching stock reported by ESI</span>';
+    const planetOptions=options.filter(option=>Number(option.planet_id)===Number(planet.planet_id)&&option.selected);
+    inventoryRows.push('<tr class="pi-planet-heading"><td colspan="5">'+esc(piPlanetLabel(planet))+'</td></tr>');
+    inventoryRows.push('<tr><td colspan="5"><div class="muted">ESI pin inventory: '+total+'</div></td></tr>');
+    if(!planetOptions.length){inventoryRows.push('<tr><td colspan="5" class="muted">Select a production option for this planet to track its purchased P1 countdown.</td></tr>');continue;}
+    for(const option of planetOptions){
+      const typeId=Number(option.purchased_p1_type_id);
+      const manual=currentPiManualStock.find(row=>Number(row.character_id)===Number(planet.character_id)&&Number(row.planet_id)===Number(planet.planet_id)&&Number(row.type_id)===typeId);
+      const esi=contents.find(item=>Number(item.type_id)===typeId);
+      const manualQty=Number(manual?.quantity||0),esiQty=Number(esi?.quantity||0);
+      const hours=(manualQty+esiQty)/240;
+      const duration=hours>=24?(hours/24).toFixed(1)+' days':hours.toFixed(1)+' hours';
+      inventoryRows.push('<tr><td>'+esc(option.purchased_p1_name)+'</td><td class="number">'+esiQty.toLocaleString()+'</td><td><input class="pi-manual-stock" type="number" min="0" step="1" data-character-id="'+Number(planet.character_id)+'" data-planet-id="'+Number(planet.planet_id)+'" data-type-id="'+typeId+'" data-type-name="'+esc(option.purchased_p1_name)+'" value="'+manualQty+'" aria-label="Manual Customs Office stock for '+esc(option.purchased_p1_name)+'"></td><td class="number">'+(manualQty+esiQty).toLocaleString()+'</td><td><strong>'+esc(duration)+'</strong></td></tr>');
+    }
   }
-  $("pi-launchpad-inventory").innerHTML=inventoryRows.length?'<table><thead><tr><th>Planet</th><th>Launchpad P1 / P2 quantities</th><th>Estimated P2 production remaining</th></tr></thead><tbody>'+inventoryRows.join("")+'</tbody></table>':'<p class="muted">No planet snapshots available.</p>';
+  $("pi-launchpad-inventory").innerHTML=inventoryRows.length?'<table><thead><tr><th>Second P1 item</th><th class="number">ESI stock</th><th>Customs Office stock (manual)</th><th class="number">Total available</th><th>Production remaining</th></tr></thead><tbody>'+inventoryRows.join("")+'</tbody></table>':'<p class="muted">No planet snapshots available.</p>';
+  $("pi-launchpad-inventory").querySelectorAll(".pi-manual-stock").forEach(input=>input.addEventListener("change",async()=>{
+    const field=input; field.disabled=true;
+    try{
+      currentPiManualStock=await invoke("set_pi_manual_stock",{characterId:Number(field.dataset.characterId),planetId:Number(field.dataset.planetId),typeId:Number(field.dataset.typeId),typeName:field.dataset.typeName,quantity:Math.max(0,Math.floor(Number(field.value)||0))});
+      notice("Customs Office stock saved for this planet.");
+      renderPiPlanner(planner);
+    }catch(error){notice("Could not save Customs Office stock: "+String(error),true);field.disabled=false;}
+  }));
   const plannerStatus=$("pi-planner-status");
   if(plannerStatus)plannerStatus.textContent=planner.last_error|| (options.length?"Production options calculated from the latest PI and SDE data.":"");
   const shopping=new Map();
@@ -523,8 +537,9 @@ function renderPiPlanner(planner){
   }).join(""):'<tr><td colspan="5" class="muted">Select production options above to build the 16-day shopping list.</td></tr>';
 }
 async function loadPi(){
-  const results=await Promise.all([invoke("get_pi_planets"),invoke("get_pi_sync_state")]);
+  const results=await Promise.all([invoke("get_pi_planets"),invoke("get_pi_sync_state"),invoke("get_pi_manual_stock")]);
   const planets=results[0],state=results[1];
+  currentPiManualStock=results[2]||[];
   currentPiPlanets=planets;
   $("pi-planet-count").textContent=planets.length;
   const now=Date.now();

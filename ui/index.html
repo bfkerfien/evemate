@@ -132,8 +132,8 @@
           <div class="table-wrap"><table><thead><tr><th>Character</th><th>Planet</th><th>Extracting</th><th>Extractor expiry</th><th>Status</th></tr></thead><tbody id="pi-planets-table"><tr><td colspan="5" class="muted">PI data has not been synchronized yet.</td></tr></tbody></table></div>
         </article>
         <article class="panel">
-          <div class="panel-heading"><div><p class="eyebrow">PLANET INVENTORY</p><h2>Launchpad P1 / P2 stock</h2><p class="muted">Inventory is grouped by planet and read from ESI launchpad pins only. CCP may return a cached colony snapshot, so quantities can lag behind in-game changes.</p></div></div>
-          <div id="pi-launchpad-inventory" class="table-wrap"><p class="muted">Synchronize PI to load launchpad inventory.</p></div>
+          <div class="panel-heading"><div><p class="eyebrow">PLANET INVENTORY</p><h2>Planet stock & production countdown</h2><p class="muted">ESI-reported pin inventory is shown alongside manually entered Customs Office stock. Enter the second P1 quantity available at the Customs Office for each planet. Manual values are saved locally and never shared between planets or characters. Countdown uses 240 units per hour for six AIFs.</p></div></div>
+          <div id="pi-launchpad-inventory" class="table-wrap"><p class="muted">Synchronize PI to load inventory and production options.</p></div>
         </article>
         <article class="panel">
           <div class="panel-heading"><div><p class="eyebrow">P1 → P2 PRODUCTION</p><h2>Planet production options</h2><p class="muted">Six Advanced Industry Facilities per planet. The first P1 input is supplied only by that planet's extraction; the second input is purchased at Jita. No inventory is shared between planets or characters. Each selected production option uses all six facilities on that planet; planets are calculated independently.</p></div><span class="pill">6 facilities / planet</span></div><p class="muted" id="pi-planner-status" role="status" aria-live="polite"></p>

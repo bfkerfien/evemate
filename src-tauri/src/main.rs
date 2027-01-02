@@ -77,6 +77,8 @@ fn main() {
             commands::check_for_app_update,
             commands::download_and_start_app_update,
             commands::get_pi_planets,
+            commands::get_pi_manual_stock,
+            commands::set_pi_manual_stock,
             commands::get_pi_sync_state,
             commands::get_pi_planner,
             commands::set_pi_option_selected,

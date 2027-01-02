@@ -31,6 +31,7 @@ pub struct PiPlanetSnapshot {
     pub synced_at: DateTime<Utc>,
     pub detail: Value,
     pub launchpad_inventory: Vec<PiInventoryItem>,
+    pub esi_inventory: Vec<PiInventoryItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -145,9 +146,22 @@ impl PiService {
                         Err(error) => return Err(PiError::Esi(error)),
                     };
                     let mut launchpad_inventory: HashMap<u32, u64> = HashMap::new();
+                    let mut esi_inventory: HashMap<u32, u64> = HashMap::new();
                     if let Some(pins) = detail.get("pins").and_then(Value::as_array) {
                         for pin in pins {
                             let Some(pin_type_id) = pin.get("type_id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
+                            let contents = pin.get("contents").and_then(Value::as_array);
+                            if let Some(contents) = contents {
+                                for content in contents {
+                                    let Some(type_id) = content.get("type_id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
+                                    let quantity = content.get("amount").and_then(Value::as_u64).unwrap_or_default();
+                                    if quantity == 0 { continue; }
+                                    *esi_inventory.entry(type_id).or_insert(0) += quantity;
+                                    if let std::collections::hash_map::Entry::Vacant(entry) = item_names.entry(type_id) {
+                                        if let Some(name) = esi.universe_type_info(type_id).await.ok().map(|info| info.name) { entry.insert(name); }
+                                    }
+                                }
+                            }
                             let group_id = if let Some(group) = pin_groups.get(&pin_type_id) {
                                 *group
                             } else {
@@ -157,7 +171,7 @@ impl PiService {
                             };
                             // EVE's Spaceports group (1030) contains planetary launchpads.
                             if group_id != Some(1030) { continue; }
-                            let Some(contents) = pin.get("contents").and_then(Value::as_array) else { continue };
+                            let Some(contents) = contents else { continue };
                             for content in contents {
                                 let Some(type_id) = content.get("type_id").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { continue };
                                 let quantity = content.get("amount").and_then(Value::as_u64).unwrap_or_default();
@@ -174,6 +188,9 @@ impl PiService {
                         }
                     }
                     let launchpad_inventory = launchpad_inventory.into_iter().map(|(type_id, quantity)| {
+                        PiInventoryItem { type_id, type_name: item_names.get(&type_id).cloned().unwrap_or_else(|| format!("Type {type_id}")), quantity }
+                    }).collect();
+                    let esi_inventory = esi_inventory.into_iter().map(|(type_id, quantity)| {
                         PiInventoryItem { type_id, type_name: item_names.get(&type_id).cloned().unwrap_or_else(|| format!("Type {type_id}")), quantity }
                     }).collect();
                     let solar_system_id = colony.get("solar_system_id").and_then(Value::as_u64).unwrap_or_default();
@@ -200,6 +217,7 @@ impl PiService {
                         synced_at: Utc::now(),
                         detail,
                         launchpad_inventory,
+                        esi_inventory,
                     });
                     tokio::time::sleep(Duration::from_millis(150)).await;
                 }

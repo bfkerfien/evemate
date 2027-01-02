@@ -119,6 +119,17 @@ pub struct AssetRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
+pub struct PiManualStock {
+    pub character_id: u64,
+    pub planet_id: u64,
+    pub type_id: u32,
+    pub type_name: String,
+    pub quantity: u64,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct MarketPrice {
     pub type_id: u32,
     pub type_name: String,
