@@ -92,3 +92,18 @@ button,input{font:inherit}.app-shell{display:flex;min-height:100vh}.sidebar{widt
 .update-status{display:block;min-height:14px;color:#9aabc0;font-size:10px;line-height:1.3}
 .update-status.error{color:#ef8d91}
 .update-prompt-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+
+
+/* PI Auto-Integrity Preservation Seal starter calculator. */
+.pi-module-tabs{margin-top:18px}
+.seal-calculator-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.seal-calculator-grid label{padding:12px;border:1px solid #293b50;border-radius:8px;background:#101a27}
+.seal-fee-summary{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.seal-fee-summary span{padding:10px 13px;border:1px solid #293b50;border-radius:7px;color:#9aabc0;font-size:11px}
+.seal-fee-summary strong{display:block;margin-top:5px;color:#f0c27b;font-size:13px}
+.seal-results{margin-top:18px;padding:16px;border:1px solid #293b50;border-radius:8px;background:#0d1724}
+.seal-result-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.seal-result-grid>div{display:flex;flex-direction:column;gap:8px;padding:13px;border:1px solid #26384c;border-radius:7px}
+.seal-result-grid span{color:#8fa1b7;font-size:10px}
+.seal-result-grid strong{color:#f0f3f7;font-size:15px}
+@media(max-width:850px){.seal-calculator-grid,.seal-result-grid{grid-template-columns:1fr}}
