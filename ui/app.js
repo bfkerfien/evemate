@@ -537,6 +537,46 @@ async function loadPi(){
   try { const planner=await invoke("get_pi_planner"); renderPiPlanner(planner); }
   catch(error){$("pi-options-table").innerHTML='<tr><td colspan="9" class="muted">Planner data unavailable: '+esc(error)+'</td></tr>';notice("PI planner error: "+String(error),true);}
 }
+function calculateSealProfitability(){
+  const read=id=>Number($(id)?.value||0);
+  const supertensile=read("seal-supertensile-price");
+  const nanites=read("seal-nanites-price");
+  const carbon=read("seal-carbon-price");
+  const output=read("seal-output-price");
+  const result=$("seal-results");
+  if(!result)return;
+  if([supertensile,nanites,carbon,output].some(v=>!Number.isFinite(v)||v<=0)){
+    result.innerHTML='<p class="muted">Enter a valid price greater than zero for all four items.</p>';
+    return;
+  }
+  const buyFee=0.014, salesTax=0.037;
+  const piCost=(4*supertensile+4*nanites)*(1+buyFee);
+  const carbonCost=10*carbon;
+  const materialCost=piCost+carbonCost;
+  const grossRevenue=3*output;
+  const netRevenue=grossRevenue*(1-salesTax);
+  const profit=netRevenue-materialCost;
+  const margin=netRevenue>0?(profit/netRevenue)*100:0;
+  const fmt=n=>Math.round(n).toLocaleString("en-US")+" ISK";
+  result.innerHTML='<div class="seal-result-grid">'+
+    '<div><span>PI materials incl. buy fee</span><strong>'+fmt(piCost)+'</strong></div>'+
+    '<div><span>Reinforced Carbon Fiber</span><strong>'+fmt(carbonCost)+'</strong></div>'+
+    '<div><span>Total material cost / run</span><strong>'+fmt(materialCost)+'</strong></div>'+
+    '<div><span>Sales after 3.7% tax</span><strong>'+fmt(netRevenue)+'</strong></div>'+
+    '<div><span>Estimated profit / 3-seal run</span><strong class="'+(profit>=0?"positive":"negative")+'">'+fmt(profit)+'</strong></div>'+
+    '<div><span>Estimated profit margin</span><strong class="'+(profit>=0?"positive":"negative")+'">'+margin.toFixed(2)+'%</strong></div></div>';
+}
+document.querySelectorAll("[data-pi-tab]").forEach(tab=>tab.addEventListener("click",()=>{
+  document.querySelectorAll("[data-pi-tab]").forEach(item=>item.classList.toggle("active",item===tab));
+  $("pi-tab-production").classList.toggle("hidden",tab.dataset.piTab!=="production");
+  $("pi-tab-seals").classList.toggle("hidden",tab.dataset.piTab!=="seals");
+}));
+$("seal-calculate")?.addEventListener("click",calculateSealProfitability);
+$("seal-clear")?.addEventListener("click",()=>{
+  ["seal-supertensile-price","seal-nanites-price","seal-carbon-price","seal-output-price"].forEach(id=>$(id).value="");
+  $("seal-results").innerHTML='<p class="muted">Enter the four Jita prices and calculate to see material cost, after-tax sales revenue and estimated profit per run.</p>';
+});
+
 $("pi-options-table")?.addEventListener("change",async event=>{
   const checkbox=event.target.closest(".pi-option-check");
   if(!checkbox)return;
