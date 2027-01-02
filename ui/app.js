@@ -9,6 +9,7 @@ let currentPiPlanets = [];
 let currentPiPlanner = null;
 let currentPiCharacterId = null;
 let currentPiManualStock = [];
+let assetManagerData = { assets: [], market_prices: [] };
 // Register the PI action before the rest of the page initialization. This keeps
 // the button responsive even if an unrelated dashboard initializer fails later.
 let piSelectionWrites = Promise.resolve();
@@ -77,12 +78,13 @@ function navigate(page) {
   document.querySelectorAll(".nav-item").forEach(node=>node.classList.toggle("active",node.dataset.page===page));
   $("page-"+page).classList.add("active");
   document.querySelectorAll(".finance-tab").forEach(tab=>tab.classList.toggle("active",tab.dataset.financePage===page));
-  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Assets",sessions:"ISK per Hour",settings:"Settings",pi:"PI",portfolio:"Consolidated Finances"})[page];
+  $("page-title").textContent=({dashboard:"Overview",finances:"Finances",assets:"Potchven Assets","asset-manager":"Asset Manager",sessions:"ISK per Hour",settings:"Settings",pi:"PI",portfolio:"Consolidated Finances"})[page];
   if(page==="portfolio") loadPortfolio().catch(e=>notice(String(e),true));
   const group=$(page==="pi"?"pi-group":"potchven-finances-group"), toggle=group?.querySelector(".nav-group-toggle");
   if(group){group.classList.add("open");toggle?.setAttribute("aria-expanded","true");}
   if(page==="finances") loadWallet();
   if(page==="assets") loadDashboard().then(renderAssets).then(loadAssetDiagnostics).catch(error=>notice(String(error),true));
+  if(page==="asset-manager") loadAssetManager().catch(error=>notice("Asset Manager could not load: "+String(error),true));
   if(page==="sessions") loadSessions();
   if(page==="settings") loadSettings();
   if(page==="pi") loadPi();
@@ -142,6 +144,85 @@ $("asset-sync-button")?.addEventListener("click",async()=>{
     button.disabled=false;
   }
 });
+async function loadAssetManager(){
+  assetManagerData=await invoke("get_asset_manager_data");
+  const d=await invoke("get_asset_sync_diagnostics");
+  $("asset-manager-status").textContent=d.last_error?"Sync warning: "+d.last_error:d.last_success_at?"Last successful sync: "+date(d.last_success_at):"No successful asset sync recorded.";
+  $("asset-manager-status").classList.toggle("negative",!!d.last_error);
+  renderAssetManager();
+}
+function renderAssetManager(){
+  const assets=assetManagerData.assets||[];
+  const prices=new Map((assetManagerData.market_prices||[]).map(p=>[Number(p.type_id),p]));
+  const priced=assets.reduce((sum,a)=>{
+    const p=prices.get(Number(a.type_id))?.buy_price_isk;
+    return p==null?sum:sum+Number(a.quantity||0)*Number(p);
+  },0);
+  const pricedRows=assets.filter(a=>prices.get(Number(a.type_id))?.buy_price_isk!=null).length;
+  const totalVolume=assets.reduce((sum,a)=>sum+Math.max(0,Number(a.volume_m3||0))*Math.max(0,Number(a.quantity||0)),0);
+  const owners=new Set(assets.map(a=>a.owner_kind+":"+a.owner_id));
+  const types=new Set(assets.map(a=>Number(a.type_id)));
+  $("asset-manager-cards").innerHTML=[
+    ["Asset records",assets.length.toLocaleString()],
+    ["Owners tracked",owners.size.toLocaleString()],
+    ["Unique item types",types.size.toLocaleString()],
+    ["Total volume",totalVolume.toLocaleString(undefined,{maximumFractionDigits:1})+" m³"],
+    ["Estimated Jita buy value",isk(priced)]
+  ].map(([label,value])=>'<div class="metric-card"><div class="metric-label">'+esc(label)+'</div><div class="metric-value">'+esc(value)+'</div></div>').join("");
+  const query=String($("asset-manager-search").value||"").trim().toLowerCase();
+  const ownerFilter=$("asset-manager-owner").value;
+  const sort=$("asset-manager-sort").value;
+  let rows=assets.filter(a=>{
+    if(ownerFilter!=="all"&&String(a.owner_kind).toLowerCase()!==ownerFilter)return false;
+    if(!query)return true;
+    return [a.owner_name,a.owner_kind,a.type_name,a.type_id,a.location_name,a.root_location_name,a.location_flag,a.location_type,a.root_region_id].some(v=>String(v??"").toLowerCase().includes(query));
+  }).map(a=>{
+    const price=prices.get(Number(a.type_id))?.buy_price_isk;
+    return {...a,unit_price:price==null?null:Number(price),total_value:price==null?null:Number(price)*Number(a.quantity||0),total_volume:Number(a.volume_m3||0)*Number(a.quantity||0)};
+  });
+  rows.sort((a,b)=>{
+    if(sort==="quantity")return Number(b.quantity)-Number(a.quantity);
+    if(sort==="value")return (b.total_value??-1)-(a.total_value??-1);
+    if(sort==="volume")return b.total_volume-a.total_volume;
+    if(sort==="location")return String(a.root_location_name||a.location_name).localeCompare(String(b.root_location_name||b.location_name));
+    return String(a.type_name).localeCompare(String(b.type_name));
+  });
+  $("asset-manager-count").textContent=rows.length.toLocaleString()+" of "+assets.length.toLocaleString()+" asset records · "+pricedRows.toLocaleString()+" records have Jita buy quotes";
+  const group=$("asset-manager-group").value;
+  const groupKey=a=>group==="location"?[a.owner_name||a.owner_kind,a.root_location_name||a.location_name||"Unknown location",a.type_name||("Type "+a.type_id)].join(" / "):group==="owner"?[a.owner_name||a.owner_kind,a.type_name].join(" / "):group==="type"?[a.type_name,a.owner_name||a.owner_kind,a.root_location_name||a.location_name].join(" / "):"";
+  const body=[];
+  let previous="";
+  for(const a of rows){
+    const key=groupKey(a);
+    if(group!=="flat"&&key!==previous){
+      const label=group==="location"?[a.owner_name||a.owner_kind,a.root_location_name||a.location_name||"Unknown location",a.type_name].join(" · "):group==="owner"?[a.owner_name||a.owner_kind,a.type_name].join(" · "):[a.type_name,a.owner_name||a.owner_kind,a.root_location_name||a.location_name].join(" · ");
+      body.push('<tr class="asset-group-row"><td colspan="8">'+esc(label)+'</td></tr>');
+      previous=key;
+    }
+    body.push('<tr><td>'+esc(a.owner_name||a.owner_kind)+'<br><span class="muted">'+esc(a.owner_kind)+' · '+esc(a.owner_id)+'</span></td><td>'+esc(a.root_location_name||a.location_name||"Unknown location")+'<br><span class="muted">'+esc(a.location_type||"")+'</span></td><td>'+esc(a.type_name||("Type "+a.type_id))+'<br><span class="muted">Type ID '+Number(a.type_id)+' · Item '+esc(a.item_id)+'</span></td><td>'+esc(a.location_flag||"—")+'</td><td class="number">'+Number(a.quantity||0).toLocaleString()+'</td><td class="number">'+a.total_volume.toLocaleString(undefined,{maximumFractionDigits:2})+'</td><td class="number">'+(a.unit_price==null?"No quote":esc(isk(a.unit_price)))+'</td><td class="number">'+(a.total_value==null?"No quote":esc(isk(a.total_value)))+'</td></tr>');
+  }
+  $("asset-manager-table").innerHTML=body.length?body.join(""):'<tr><td colspan="8" class="muted">No assets match these filters. Synchronize ESI assets or clear the search.</td></tr>';
+}
+["asset-manager-search","asset-manager-owner","asset-manager-group","asset-manager-sort"].forEach(id=>$(id)?.addEventListener(id==="asset-manager-search"?"input":"change",renderAssetManager));
+$("asset-manager-refresh")?.addEventListener("click",async()=>{
+  const button=$("asset-manager-refresh");button.disabled=true;button.textContent="Syncing inventory…";
+  try{notice(await invoke("sync_now"));await invoke("refresh_market_prices");await loadAssetManager();}
+  catch(error){notice("Asset Manager sync failed: "+String(error),true);}
+  finally{button.disabled=false;button.textContent="↻ Sync inventory";}
+});
+function exportAssetManagerCsv(){
+  const table=$("asset-manager-table");
+  const rows=[["Owner","Owner type","Owner ID","Location","Location type","Item","Type ID","Item ID","Location flag","Quantity","Unit volume m3","Total volume m3","Jita buy ISK","Estimated value ISK"]];
+  const prices=new Map((assetManagerData.market_prices||[]).map(p=>[Number(p.type_id),p]));
+  const q=String($("asset-manager-search").value||"").trim().toLowerCase(), owner=$("asset-manager-owner").value;
+  const filtered=(assetManagerData.assets||[]).filter(a=>(owner==="all"||a.owner_kind===owner)&&(!q||[a.owner_name,a.owner_kind,a.type_name,a.type_id,a.location_name,a.root_location_name,a.location_flag,a.location_type].some(v=>String(v??"").toLowerCase().includes(q))));
+  for(const a of filtered){const price=prices.get(Number(a.type_id))?.buy_price_isk;rows.push([a.owner_name,a.owner_kind,a.owner_id,a.root_location_name||a.location_name,a.location_type,a.type_name,a.type_id,a.item_id,a.location_flag,a.quantity,a.volume_m3,Number(a.volume_m3||0)*Number(a.quantity||0),price??"",price==null?"":Number(price)*Number(a.quantity||0)]);}
+  const cell=value=>{let s=String(value??"");if(/^[=+@\\-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const csv=rows.map(row=>row.map(cell).join(",")).join("\r\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
+  const link=document.createElement("a");link.href=url;link.download="eve-mate-assets.csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+}
+$("asset-manager-export")?.addEventListener("click",exportAssetManagerCsv);
 async function loadAssetDiagnostics(){
   const d=await invoke("get_asset_sync_diagnostics");
   const status=d.last_error?"Last sync reported errors: "+d.last_error:

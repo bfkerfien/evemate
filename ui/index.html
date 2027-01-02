@@ -18,11 +18,12 @@
           <div class="nav-submenu" id="potchven-finances-subnav">
             <button class="nav-item active" data-page="dashboard">Overview</button>
             <button class="nav-item" data-page="finances">Finances</button>
-            <button class="nav-item" data-page="assets">Assets</button>
+            <button class="nav-item" data-page="assets">Potchven Assets</button>
             <button class="nav-item" data-page="sessions">ISK per Hour</button>
             <button class="nav-item" data-page="settings">Settings</button>
           </div>
         </div>
+        <button class="nav-item" data-page="asset-manager">Asset Manager</button>
         <button class="nav-item" data-page="portfolio">Consolidated Finances</button>
         <div class="nav-group" id="exploration-group"><button class="nav-group-toggle" type="button" aria-expanded="false" aria-controls="exploration-subnav"><span class="nav-group-icon">⌖</span><span>Exploration</span><span class="nav-group-chevron">▾</span></button><div class="nav-submenu" id="exploration-subnav"><button class="nav-item" data-page="exploration">Regional Map</button></div></div>
         <div class="nav-group" id="pi-group">
@@ -100,6 +101,20 @@
       <section id="page-assets" class="page">
         <div class="card-grid" id="asset-cards"></div>
         <article class="panel"><div class="panel-heading"><div><p class="eyebrow">REGION 10000070</p><h2>Tracked inventory</h2><p class="muted">Tracked character and corporation inventory, excluding CorpSAG3.</p><p class="muted" id="asset-sync-status">Asset sync status has not been loaded.</p></div><button class="button secondary" id="asset-sync-button">Sync assets now</button></div><div class="table-wrap"><table><thead><tr><th>Owner</th><th>Location</th><th>Item</th><th class="number">Quantity</th><th class="number">Jita buy</th><th class="number">Value</th></tr></thead><tbody id="assets-table"></tbody></table></div></article>
+      </section>
+      <section id="page-asset-manager" class="page">
+        <div class="card-grid" id="asset-manager-cards"></div>
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">FULL CHARACTER & CORPORATION INVENTORY</p><h2>Asset Manager</h2><p class="muted">All synchronized assets across enabled characters, portfolio characters and the configured corporation. Search, filter, group, sort and export your inventory.</p><p class="muted" id="asset-manager-status">Inventory has not been loaded.</p></div><button class="button secondary" id="asset-manager-refresh">↻ Sync inventory</button></div>
+          <div class="asset-manager-controls">
+            <label>Search items / locations / owners<input id="asset-manager-search" type="search" placeholder="Search item, type ID, station, owner…"></label>
+            <label>Owner type<select id="asset-manager-owner"><option value="all">All owners</option><option value="character">Characters</option><option value="corporation">Corporations</option></select></label>
+            <label>Group by<select id="asset-manager-group"><option value="location">Owner → location → item</option><option value="owner">Owner → item</option><option value="type">Item type → owner / location</option><option value="flat">Flat list</option></select></label>
+            <label>Sort by<select id="asset-manager-sort"><option value="name">Item name</option><option value="quantity">Quantity</option><option value="value">Estimated value</option><option value="volume">Total volume</option><option value="location">Location</option></select></label>
+          </div>
+          <div class="asset-manager-toolbar"><span id="asset-manager-count" class="muted">0 items</span><button type="button" class="button secondary" id="asset-manager-export">Export filtered CSV</button></div>
+          <div class="table-wrap"><table class="asset-manager-table"><thead><tr><th>Owner</th><th>Location</th><th>Item / type ID</th><th>Location flag</th><th class="number">Quantity</th><th class="number">Volume (m³)</th><th class="number">Jita buy / unit</th><th class="number">Estimated value</th></tr></thead><tbody id="asset-manager-table"><tr><td colspan="8" class="muted">Synchronize assets to populate the inventory.</td></tr></tbody></table></div>
+        </article>
       </section>
       <section id="page-sessions" class="page">
         <article class="panel session-panel">

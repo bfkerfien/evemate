@@ -87,6 +87,22 @@ pub struct AssetSyncDiagnostics {
     pub last_error: Option<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct AssetManagerData {
+    pub assets: Vec<evemate::AssetRecord>,
+    pub market_prices: Vec<evemate::MarketPrice>,
+}
+
+#[tauri::command]
+pub fn get_asset_manager_data(storage: State<'_, Arc<AppStorage>>) -> Result<AssetManagerData, String> {
+    let mut assets: Vec<evemate::AssetRecord> = storage.read("assets.json").map_err(err)?;
+    assets.sort_by(|a, b| a.owner_name.cmp(&b.owner_name)
+        .then_with(|| a.root_location_name.cmp(&b.root_location_name))
+        .then_with(|| a.type_name.cmp(&b.type_name)));
+    let market_prices: Vec<evemate::MarketPrice> = storage.read("market_prices.json").map_err(err)?;
+    Ok(AssetManagerData { assets, market_prices })
+}
+
 #[tauri::command]
 pub fn get_asset_sync_diagnostics(storage: State<'_, Arc<AppStorage>>) -> Result<AssetSyncDiagnostics, String> {
     let assets: Vec<evemate::AssetRecord> = storage.read("assets.json").map_err(err)?;

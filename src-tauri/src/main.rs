@@ -62,6 +62,7 @@ fn main() {
             commands::get_settings,
             commands::get_worker_states,
             commands::get_asset_sync_diagnostics,
+            commands::get_asset_manager_data,
             commands::save_characters,
             commands::save_corporation,
             commands::save_settings,
