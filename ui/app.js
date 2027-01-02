@@ -281,11 +281,16 @@ async function loadSettings(){
   $("corp-id").value=corporation?.corporation_id||"";
   $("corp-name").value=corporation?.name||"";
   $("corp-director-id").value=corporation?.director_character_id||"";
-  const defaults=["Ipowimo","Turaneau's Ghost","Miela Morgan","DivineReign DivineSpirit"];
-  $("character-fields").innerHTML=Array.from({length:15},(_,i)=>{
-    const c=characters[i]||{character_id:0,name:defaults[i]||"",enabled:true};
-    const name=c.name||defaults[i]||"";
-    return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(name)}" placeholder="Character name"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}" placeholder="EVE character ID"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in PI and finance tracking</label><button class="button secondary" data-connect-char="${i}">Connect EVE SSO</button></div>`;
+  $("character-fields").innerHTML=Array.from({length:4},(_,i)=>{
+    const defaults=["Ipowimo","Turaneau's Ghost","Miela Morgan","DivineReign DivineSpirit"];
+    const c=characters[i]||{character_id:0,name:defaults[i],enabled:true};
+    return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(c.name||defaults[i])}"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in Potchven Finance</label><button class="button secondary" data-connect-char="${i}">Connect EVE SSO</button></div>`;
+  }).join("");
+  let piCharacters=[];
+  try { piCharacters=await invoke("get_pi_characters"); } catch(error) { notice(String(error),true); }
+  $("pi-character-fields").innerHTML=Array.from({length:15},(_,i)=>{
+    const c=piCharacters[i]||{character_id:0,name:"",enabled:true};
+    return `<div class="character-field"><label>PI character ${i+1} name<input data-pi-name="${i}" value="${esc(c.name||"")}" placeholder="Character name"></label><label>Character ID<input data-pi-id="${i}" type="number" min="1" value="${c.character_id||""}" placeholder="EVE character ID"></label><label><input data-pi-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in PI sync</label><button class="button secondary" data-connect-pi="${i}">Connect PI EVE SSO</button></div>`;
   }).join("");
 }
 async function saveSettings(){
@@ -301,7 +306,14 @@ async function saveCharacters(){
     enabled:document.querySelector(`[data-char-enabled="${i}"]`).checked
   })).filter(c=>c.character_id>0);
   await invoke("save_characters",{characters:list});
-  characters=list; notice("Tracked characters saved.");
+  characters=list;
+  const piList=Array.from({length:15},(_,i)=>({
+    character_id:Number(document.querySelector(`[data-pi-id="${i}"]`).value||0),
+    name:document.querySelector(`[data-pi-name="${i}"]`).value.trim(),
+    enabled:document.querySelector(`[data-pi-enabled="${i}"]`).checked
+  })).filter(c=>c.character_id>0);
+  await invoke("save_pi_characters",{characters:piList});
+  notice("Potchven Finance remains configured separately (four characters); PI character list saved (up to 15).");
 }
 async function syncNow(){
   clearNotice(); $("sync-button").disabled=true;
@@ -354,6 +366,18 @@ $("portfolio-connect")?.addEventListener("click",async()=>{
 });
 $("save-settings").addEventListener("click",()=>saveSettings().catch(e=>notice(String(e),true)));
 $("save-characters").addEventListener("click",()=>saveCharacters().catch(e=>notice(String(e),true)));
+$("pi-character-fields").addEventListener("click",async(event)=>{
+  const button=event.target.closest("[data-connect-pi]");
+  if(!button)return;
+  const index=Number(button.dataset.connectPi);
+  const characterId=Number(document.querySelector(`[data-pi-id="${index}"]`).value||0);
+  if(!characterId){notice("Enter the PI character ID first.",true);return;}
+  try{
+    button.disabled=true;notice("Opening EVE SSO for PI character…");
+    const result=await invoke("connect_pi_character",{characterId});
+    await loadSettings();notice(result);
+  }catch(e){notice(String(e),true)}finally{button.disabled=false}
+});
 $("character-fields").addEventListener("click",async(event)=>{
   const button=event.target.closest("[data-connect-char]");
   if(!button)return;

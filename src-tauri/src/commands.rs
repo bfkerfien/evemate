@@ -135,6 +135,72 @@ pub fn save_characters(
 }
 
 #[tauri::command]
+pub fn get_pi_characters(storage: State<'_, Arc<AppStorage>>) -> Result<Vec<CharacterRecord>, String> {
+    let pi_characters: Vec<CharacterRecord> = storage.read("pi_characters.json").map_err(err)?;
+    if pi_characters.is_empty() {
+        storage.read("characters.json").map_err(err)
+    } else {
+        Ok(pi_characters)
+    }
+}
+
+#[tauri::command]
+pub fn save_pi_characters(
+    characters: Vec<CharacterRecord>,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<(), String> {
+    if characters.len() > 15 {
+        return Err("PI supports up to 15 characters. Potchven Finance remains limited to its separate four-character configuration.".into());
+    }
+    let mut ids = std::collections::HashSet::new();
+    for character in &characters {
+        if character.character_id == 0 || !ids.insert(character.character_id) {
+            return Err("PI character IDs must be valid and unique.".into());
+        }
+    }
+    storage.write("pi_characters.json", &characters).map_err(err)
+}
+
+#[tauri::command]
+pub async fn connect_pi_character(
+    app: AppHandle,
+    character_id: u64,
+    storage: State<'_, Arc<AppStorage>>,
+) -> Result<String, String> {
+    if character_id == 0 {
+        return Err("Enter a valid character ID first.".into());
+    }
+    let settings: AppSettings = storage.read("settings.json").map_err(err)?;
+    let client_id = settings.esi_client_id.as_deref().ok_or("Set the EVE SSO Client ID in Settings first.")?;
+    let mut characters: Vec<CharacterRecord> = storage.read("pi_characters.json").map_err(err)?;
+    if characters.is_empty() {
+        characters = storage.read("characters.json").map_err(err)?;
+    }
+    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 15 {
+        return Err("PI supports up to 15 characters.".into());
+    }
+    let scopes = [
+        "esi-wallet.read_character_wallet.v1",
+        "esi-assets.read_assets.v1",
+        "esi-universe.read_structures.v1",
+        "esi-planets.manage_planets.v1",
+    ];
+    let (tokens, identity) = authenticate_with_eve_sso(&app, client_id, &scopes, &scopes).await?;
+    if identity.character_id != character_id {
+        return Err(format!("Authenticated as {}, but requested character ID {}. No token was saved.", identity.character_name, character_id));
+    }
+    EsiTokenVault::store("character", character_id, &tokens).map_err(err)?;
+    if let Some(existing) = characters.iter_mut().find(|character| character.character_id == character_id) {
+        existing.name = identity.character_name.clone();
+        existing.enabled = true;
+    } else {
+        characters.push(CharacterRecord { character_id, name: identity.character_name.clone(), enabled: true });
+    }
+    storage.write("pi_characters.json", &characters).map_err(err)?;
+    Ok(format!("Connected {} to PI tracking. Potchven Finance character settings were not changed.", identity.character_name))
+}
+
+#[tauri::command]
 pub fn save_corporation(
     corporation: Option<CorporationRecord>,
     storage: State<'_, Arc<AppStorage>>,
