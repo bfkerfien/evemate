@@ -245,8 +245,8 @@ pub async fn connect_character(
     let settings: AppSettings = storage.read("settings.json").map_err(err)?;
     let client_id = settings.esi_client_id.as_deref().ok_or("Set the EVE SSO Client ID in Settings first.")?;
     let mut characters: Vec<CharacterRecord> = storage.read("characters.json").map_err(err)?;
-    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 4 {
-        return Err("EVE Mate supports up to four tracked finance and PI characters.".into());
+    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 15 {
+        return Err("EVE Mate supports up to 15 tracked characters for PI and finance tracking.".into());
     }
 
     let requested_scopes = [

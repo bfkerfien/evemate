@@ -6,8 +6,6 @@ use thiserror::Error;
 
 use crate::{AppSettings, AppStorage, EsiAuthError, EsiClient, EsiError, EsiOAuthClient, EsiTokenVault};
 
-const PI_TRACKED_CHARACTER_IDS: [u64; 4] = [1193179227, 2113434059, 95319780, 90582096];
-
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct PiInventoryItem {
@@ -82,13 +80,14 @@ impl PiService {
         let client_id = settings.esi_client_id.as_deref().ok_or(PiError::MissingClientId)?;
         let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
         let mut snapshots: Vec<PiPlanetSnapshot> = self.storage.read("pi_planets.json").unwrap_or_default();
-        snapshots.retain(|snapshot| PI_TRACKED_CHARACTER_IDS.contains(&snapshot.character_id));
+        let configured_ids: std::collections::HashSet<u64> = characters.iter().map(|character| character.character_id).collect();
+        snapshots.retain(|snapshot| configured_ids.contains(&snapshot.character_id));
         let mut errors = Vec::new();
         let mut system_names: HashMap<u64, String> = HashMap::new();
         let mut pin_groups: HashMap<u32, Option<u64>> = HashMap::new();
         let mut item_names: HashMap<u32, String> = HashMap::new();
         let tracked_characters: Vec<&crate::CharacterRecord> = characters.iter()
-            .filter(|character| character.enabled && PI_TRACKED_CHARACTER_IDS.contains(&character.character_id))
+            .filter(|character| character.enabled && character.character_id > 0)
             .collect();
 
         for character in tracked_characters.iter().copied() {
@@ -234,7 +233,7 @@ impl PiService {
         }
 
         if tracked_characters.is_empty() {
-            errors.push("No enabled tracked PI characters are connected. Enable all four tracked PI characters in Settings.".into());
+            errors.push("No enabled PI characters are connected. Add and connect up to 15 characters in Settings.".into());
         }
 
         let count = snapshots.len();

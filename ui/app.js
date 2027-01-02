@@ -21,7 +21,7 @@ piSyncButton?.addEventListener("click", async (event) => {
   const original = button.textContent;
   button.disabled = true;
   button.textContent = "↻ SYNCING PI…";
-  notice("PI sync started. Contacting EVE ESI for the four tracked characters…");
+  notice("PI sync started. Contacting EVE ESI for all enabled PI characters…");
   try {
     // Flush any checkbox write before syncing, then snapshot the actual checked
     // controls. The planner response can lag the UI while a selection write is
@@ -281,10 +281,11 @@ async function loadSettings(){
   $("corp-id").value=corporation?.corporation_id||"";
   $("corp-name").value=corporation?.name||"";
   $("corp-director-id").value=corporation?.director_character_id||"";
-  const names=["Ipowimo","Turaneau's Ghost","Miela Morgan","Character 4"];
-  $("character-fields").innerHTML=names.map((name,i)=>{
-    const c=characters[i]||{character_id:i===3?90582096:0,name:i===3?"DivineReign DivineSpirit":name,enabled:true};
-    return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(c.name||name)}"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in finance tracking</label><button class="button secondary" data-connect-char="${i}">Connect EVE SSO</button></div>`;
+  const defaults=["Ipowimo","Turaneau's Ghost","Miela Morgan","DivineReign DivineSpirit"];
+  $("character-fields").innerHTML=Array.from({length:15},(_,i)=>{
+    const c=characters[i]||{character_id:0,name:defaults[i]||"",enabled:true};
+    const name=c.name||defaults[i]||"";
+    return `<div class="character-field"><label>Character ${i+1} name<input data-char-name="${i}" value="${esc(name)}" placeholder="Character name"></label><label>Character ID<input data-char-id="${i}" type="number" min="1" value="${c.character_id||""}" placeholder="EVE character ID"></label><label><input data-char-enabled="${i}" type="checkbox" ${c.enabled===false?"":"checked"}> Include in PI and finance tracking</label><button class="button secondary" data-connect-char="${i}">Connect EVE SSO</button></div>`;
   }).join("");
 }
 async function saveSettings(){
@@ -294,7 +295,7 @@ async function saveSettings(){
   notice("Settings saved locally.");
 }
 async function saveCharacters(){
-  const list=[0,1,2,3].map(i=>({
+  const list=Array.from({length:15},(_,i)=>({
     character_id:Number(document.querySelector(`[data-char-id="${i}"]`).value||0),
     name:document.querySelector(`[data-char-name="${i}"]`).value.trim(),
     enabled:document.querySelector(`[data-char-enabled="${i}"]`).checked
