@@ -78,12 +78,7 @@ impl PiService {
         let _sync_guard = self.sync_lock.lock().await;
         let settings: AppSettings = self.storage.read("settings.json")?;
         let client_id = settings.esi_client_id.as_deref().ok_or(PiError::MissingClientId)?;
-        let mut characters: Vec<crate::CharacterRecord> = self.storage.read("pi_characters.json")?;
-        // Existing installations start with their current finance characters in PI.
-        // Thereafter PI's own list is independent and can grow to 15 without changing Potchven.
-        if characters.is_empty() {
-            characters = self.storage.read("characters.json")?;
-        }
+        let characters: Vec<crate::CharacterRecord> = self.storage.read("characters.json")?;
         let mut snapshots: Vec<PiPlanetSnapshot> = self.storage.read("pi_planets.json").unwrap_or_default();
         let configured_ids: std::collections::HashSet<u64> = characters.iter().map(|character| character.character_id).collect();
         snapshots.retain(|snapshot| configured_ids.contains(&snapshot.character_id));

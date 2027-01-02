@@ -125,6 +125,9 @@ pub fn save_characters(
     characters: Vec<CharacterRecord>,
     storage: State<'_, Arc<AppStorage>>,
 ) -> Result<(), String> {
+    if characters.len() > 4 {
+        return Err("Potchven Finance supports its separate four-character configuration. Add additional characters under PI Characters.".into());
+    }
     let mut ids = std::collections::HashSet::new();
     for character in &characters {
         if character.character_id == 0 || !ids.insert(character.character_id) {
@@ -311,8 +314,8 @@ pub async fn connect_character(
     let settings: AppSettings = storage.read("settings.json").map_err(err)?;
     let client_id = settings.esi_client_id.as_deref().ok_or("Set the EVE SSO Client ID in Settings first.")?;
     let mut characters: Vec<CharacterRecord> = storage.read("characters.json").map_err(err)?;
-    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 15 {
-        return Err("EVE Mate supports up to 15 tracked characters for PI and finance tracking.".into());
+    if !characters.iter().any(|character| character.character_id == character_id) && characters.len() >= 4 {
+        return Err("Potchven Finance supports up to four tracked characters. Add additional characters under PI Characters.".into());
     }
 
     let requested_scopes = [

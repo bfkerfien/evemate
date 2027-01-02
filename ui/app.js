@@ -300,7 +300,7 @@ async function saveSettings(){
   notice("Settings saved locally.");
 }
 async function saveCharacters(){
-  const list=Array.from({length:15},(_,i)=>({
+  const list=Array.from({length:4},(_,i)=>({
     character_id:Number(document.querySelector(`[data-char-id="${i}"]`).value||0),
     name:document.querySelector(`[data-char-name="${i}"]`).value.trim(),
     enabled:document.querySelector(`[data-char-enabled="${i}"]`).checked
