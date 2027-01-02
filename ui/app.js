@@ -307,13 +307,16 @@ async function saveCharacters(){
   })).filter(c=>c.character_id>0);
   await invoke("save_characters",{characters:list});
   characters=list;
+  notice("Potchven Finance character list saved (maximum four).");
+}
+async function savePiCharacters(){
   const piList=Array.from({length:15},(_,i)=>({
     character_id:Number(document.querySelector(`[data-pi-id="${i}"]`).value||0),
     name:document.querySelector(`[data-pi-name="${i}"]`).value.trim(),
     enabled:document.querySelector(`[data-pi-enabled="${i}"]`).checked
   })).filter(c=>c.character_id>0);
   await invoke("save_pi_characters",{characters:piList});
-  notice("Potchven Finance remains configured separately (four characters); PI character list saved (up to 15).");
+  notice(`PI character list saved: ${piList.length} of 15 configured.`);
 }
 async function syncNow(){
   clearNotice(); $("sync-button").disabled=true;
@@ -366,6 +369,7 @@ $("portfolio-connect")?.addEventListener("click",async()=>{
 });
 $("save-settings").addEventListener("click",()=>saveSettings().catch(e=>notice(String(e),true)));
 $("save-characters").addEventListener("click",()=>saveCharacters().catch(e=>notice(String(e),true)));
+$("save-pi-characters")?.addEventListener("click",()=>savePiCharacters().catch(e=>notice(String(e),true)));
 $("pi-character-fields").addEventListener("click",async(event)=>{
   const button=event.target.closest("[data-connect-pi]");
   if(!button)return;
